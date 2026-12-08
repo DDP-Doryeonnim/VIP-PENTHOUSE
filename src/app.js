@@ -1337,53 +1337,61 @@
       const hData = VIP.DATA.HEROINES[hId];
       const hState = this.state.heroines[hId];
 
-      // 1. 주 의뢰: 현재 히로인의 다음 Stage 의뢰 (글씨 제거, 그림/아이콘 중심 초슬림 카드)
+      // 1. 주 의뢰: 현재 히로인의 다음 Stage 의뢰 (글씨 제거, 완성 시 카드 하단에 [보내기] 버튼 표시)
       if (hState.clearedStage < 4) {
         const stg = hData.stages[hState.clearedStage];
         const reqStatuses = this.getRequirementStatuses(stg.requires);
         const ready = !!this.findMatchingBoardCells(stg.requires);
 
         cards.push(`
-          <div class="order-card story-order ${ready ? 'ready' : ''}" ${ready ? `data-deliver-story="${hId}"` : ''} title="${hData.name} Stage ${stg.stage}">
-            <span class="order-type-dot story" aria-label="${hData.name} Stage ${stg.stage}">♥${stg.stage}</span>
-            <div class="order-icon-row">
-              ${reqStatuses.map(buildItemSlotHtml).join('')}
+          <div class="order-card story-order ${ready ? 'ready' : ''}" title="${hData.name} Stage ${stg.stage}">
+            <div class="order-card-top">
+              <span class="order-type-dot story" aria-label="${hData.name} Stage ${stg.stage}">♥${stg.stage}</span>
+              <div class="order-icon-row">
+                ${reqStatuses.map(buildItemSlotHtml).join('')}
+              </div>
             </div>
-            ${ready ? `<button class="order-go-btn" data-deliver-story="${hId}" aria-label="의뢰 납품">✓</button>` : ''}
+            ${ready ? `<button class="order-send-btn" data-deliver-story="${hId}">보내기</button>` : ''}
           </div>
         `);
       } else if (this.isAllHeroinesCleared() && !this.state.hiddenUnlocked) {
         const reqStatuses = this.getRequirementStatuses(VIP.DATA.HIDDEN_CHAPTER.requires);
         const ready = !!this.findMatchingBoardCells(VIP.DATA.HIDDEN_CHAPTER.requires);
         cards.push(`
-          <div class="order-card story-order hidden-order ${ready ? 'ready' : ''}" ${ready ? 'data-deliver-story="hidden"' : ''} title="히든 챕터">
-            <span class="order-type-dot hidden" aria-label="히든 챕터">💎</span>
-            <div class="order-icon-row">
-              ${reqStatuses.map(buildItemSlotHtml).join('')}
+          <div class="order-card story-order hidden-order ${ready ? 'ready' : ''}" title="히든 챕터">
+            <div class="order-card-top">
+              <span class="order-type-dot hidden" aria-label="히든 챕터">💎</span>
+              <div class="order-icon-row">
+                ${reqStatuses.map(buildItemSlotHtml).join('')}
+              </div>
             </div>
-            ${ready ? '<button class="order-go-btn" data-deliver-story="hidden" aria-label="기억 봉인 해제">✓</button>' : ''}
+            ${ready ? '<button class="order-send-btn" data-deliver-story="hidden">보내기</button>' : ''}
           </div>
         `);
       } else {
         cards.push(`
           <div class="order-card story-order completed-card" title="${hData.name} ALL CLEAR">
-            <span class="order-type-dot story">♥</span>
-            <span class="order-clear-crown">👑</span>
+            <div class="order-card-top">
+              <span class="order-type-dot story">♥</span>
+              <span class="order-clear-crown">👑</span>
+            </div>
           </div>
         `);
       }
 
-      // 2. 보조 의뢰: VIP 라운지 동적 의뢰 (글씨 없이 그림/아이콘만 표시)
+      // 2. 보조 의뢰: VIP 라운지 동적 의뢰 (글씨 제거, 완성 시 하단에 [보내기] 버튼 표시)
       this.state.loungeOrders.forEach((order) => {
         const reqStatuses = this.getRequirementStatuses(order.requires);
         const ready = !!this.findMatchingBoardCells(order.requires);
         cards.push(`
-          <div class="order-card lounge-order ${ready ? 'ready' : ''}" ${ready ? `data-deliver-lounge="${order.uid}"` : ''} title="${order.title}">
-            <span class="order-type-dot lounge" aria-label="VIP 의뢰">🥂</span>
-            <div class="order-icon-row">
-              ${reqStatuses.map(buildItemSlotHtml).join('')}
+          <div class="order-card lounge-order ${ready ? 'ready' : ''}" title="${order.title}">
+            <div class="order-card-top">
+              <span class="order-type-dot lounge" aria-label="VIP 의뢰">🥂</span>
+              <div class="order-icon-row">
+                ${reqStatuses.map(buildItemSlotHtml).join('')}
+              </div>
             </div>
-            ${ready ? `<button class="order-go-btn" data-deliver-lounge="${order.uid}" aria-label="납품">✓</button>` : ''}
+            ${ready ? `<button class="order-send-btn" data-deliver-lounge="${order.uid}">보내기</button>` : ''}
           </div>
         `);
       });
@@ -1834,12 +1842,13 @@
     },
 
     freeRefillEnergy() {
-      this.state.energy = VIP.DATA.ENERGY_CONFIG.max;
+      const maxEn = VIP.DATA.ENERGY_CONFIG.max;
+      this.state.energy = maxEn;
       this.state.lastEnergyTs = Date.now();
       VIP.STORAGE.saveState(this.state);
       VIP.AUDIO.playEnergy();
       this.renderTopResources();
-      this.showToast('⚡ 에너지가 100/100으로 즉시 충전되었습니다!', 'gold');
+      this.showToast(`⚡ 에너지가 ${maxEn}/${maxEn}으로 즉시 충전되었습니다!`, 'gold');
     },
 
     bindUIEvents() {

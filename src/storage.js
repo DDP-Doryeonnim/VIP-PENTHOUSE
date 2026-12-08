@@ -33,7 +33,7 @@
       xp: 0,
       level: 1,
       coins: 50,
-      energy: 100,
+      energy: VIP.DATA.ENERGY_CONFIG.max,
       lastEnergyTs: now,
       board: {
         cols,
@@ -153,12 +153,21 @@
       }
     });
 
-    // 레벨 재계산 및 보드 규격 동기화
+    // 레벨 재계산 및 보드 규격 동기화 (최대 6×8 제한, 기존 초과 좌표 아이템은 대기열로 안전 이동)
     const lvInfo = VIP.DATA.calcLevelInfo(merged.xp || 0);
     merged.level = lvInfo.level;
     const tier = VIP.DATA.getBoardTier(merged.level);
-    merged.board.cols = Math.max(tier.cols, merged.board.cols || tier.cols);
-    merged.board.rows = Math.max(tier.rows, merged.board.rows || tier.rows);
+    merged.board.cols = tier.cols;
+    merged.board.rows = tier.rows;
+
+    Object.keys(merged.board.cells).forEach((k) => {
+      const [r, c] = k.split(',').map(Number);
+      if (r >= merged.board.rows || c >= merged.board.cols) {
+        const orphan = merged.board.cells[k];
+        if (orphan) merged.giftQueue.push(orphan);
+        delete merged.board.cells[k];
+      }
+    });
 
     applyOfflineEnergyRegen(merged);
     return merged;

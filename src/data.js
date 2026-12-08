@@ -7,11 +7,11 @@
 
   const VIP = (global.VIP = global.VIP || {});
 
-  // 보드 확장 및 레벨 규칙
+  // 보드 확장 및 레벨 규칙 (최소 5×7 ~ Lv.5 이상 최대 6×8)
   const BOARD_TIERS = [
     { minLevel: 1, maxLevel: 2, cols: 5, rows: 7, orderSlots: 2, label: '5×7 프라이빗 스위트' },
-    { minLevel: 3, maxLevel: 4, cols: 6, rows: 8, orderSlots: 3, label: '6×8 로열 라운지' },
-    { minLevel: 5, maxLevel: 999, cols: 7, rows: 9, orderSlots: 4, label: '7×9 VIP 펜트하우스 풀그리드' }
+    { minLevel: 3, maxLevel: 4, cols: 6, rows: 7, orderSlots: 3, label: '6×7 로열 라운지' },
+    { minLevel: 5, maxLevel: 999, cols: 6, rows: 8, orderSlots: 4, label: '6×8 VIP 펜트하우스 풀그리드' }
   ];
 
   // 레벨별 필요 누적 경험치 (의뢰 완료 및 최초 도감 해금으로 획득)
@@ -28,9 +28,9 @@
     2800  // Lv.10
   ];
 
-  // 에너지 상수
+  // 에너지 상수 (기본 최대치 1000)
   const ENERGY_CONFIG = {
-    max: 100,
+    max: 1000,
     regenIntervalMs: 120000, // 2분마다 1 회복
     costPerTap: 1
   };
