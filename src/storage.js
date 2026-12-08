@@ -79,8 +79,9 @@
       discovered: ['a_1', 'b_1', 'energy_1'],
       // 동적 VIP 라운지 의뢰 슬롯 (히로인 스토리 의뢰 외 보조 의뢰)
       loungeOrders: [],
-      // 오디오 및 UI 설정
+      // 오디오 및 UI 설정 (기본 테마: 화이트)
       settings: {
+        theme: 'white',
         sfxEnabled: true,
         bgmEnabled: true,
         sfxVolume: 0.7,

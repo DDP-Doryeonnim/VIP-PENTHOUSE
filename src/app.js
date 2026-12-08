@@ -35,6 +35,8 @@
 
     async init() {
       this.state = VIP.STORAGE.loadState();
+      if (!this.state.settings.theme) this.state.settings.theme = 'white';
+      this.applyTheme(this.state.settings.theme, false);
       VIP.AUDIO.applySettings(this.state.settings);
       this.dressroomHeroine = this.state.activeHeroine || 'sienna';
 
@@ -60,6 +62,7 @@
       }
 
       // 초기 전체 UI 렌더
+      this.applyTheme(this.state.settings.theme || 'white', false);
       this.renderAll();
 
       // 1초 주기 타이머 (에너지 회복 카운트다운 + 생성기 쿨타임 체크)
@@ -1310,23 +1313,40 @@
       }
     },
 
+    /**
+     * 배경 테마 전환 (화이트 기본 / 다크)
+     */
+    applyTheme(theme, persist) {
+      const normalized = theme === 'dark' ? 'dark' : 'white';
+      document.body.dataset.theme = normalized;
+      if (this.state && this.state.settings) {
+        this.state.settings.theme = normalized;
+      }
+      if (this.boardEngine) {
+        this.boardEngine.setTheme(normalized);
+      }
+      document.querySelectorAll('.theme-toggle-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.themeChoice === normalized);
+      });
+      if (persist && this.state) {
+        VIP.STORAGE.saveState(this.state);
+      }
+    },
+
     renderOrders() {
       const container = document.getElementById('orders-strip');
       if (!container) return;
 
+      // 글씨/레벨 텍스트 없이 깔끔한 2.5D/3D 아이템 이미지만 표시
       const buildItemSlotHtml = (r) => {
         const meta = r.meta;
-        const lvTag =
-          meta && meta.kind === 'item'
-            ? `${meta.treeCode}${meta.lv}`
-            : meta && meta.isCross
-            ? 'VIP'
-            : '';
-        const titleTip = meta ? `${meta.name}${lvTag ? ' (' + lvTag + ')' : ''}` : r.id;
+        const svgUrl = VIP.ICONS3D ? VIP.ICONS3D.getSvgDataUrl(r.id) : null;
+        const titleTip = meta ? meta.name : r.id;
         return `
           <div class="order-icon-slot ${r.have ? 'have' : ''}" title="${this.escapeHtml(titleTip)}" data-order-asset="${meta && meta.assetBase ? meta.assetBase : ''}">
-            <span class="order-icon-glyph">${meta ? meta.icon : '?'}</span>
-            ${lvTag ? `<span class="order-icon-lv">${lvTag}</span>` : ''}
+            <span class="order-icon-glyph">
+              ${svgUrl ? `<img src="${svgUrl}" alt="${this.escapeHtml(titleTip)}" class="order-3d-icon" />` : (meta ? meta.icon : '?')}
+            </span>
             ${r.have ? '<span class="order-icon-check">✓</span>' : ''}
           </div>
         `;
@@ -1337,7 +1357,7 @@
       const hData = VIP.DATA.HEROINES[hId];
       const hState = this.state.heroines[hId];
 
-      // 1. 주 의뢰: 현재 히로인의 다음 Stage 의뢰 (글씨 제거, 완성 시 카드 하단에 [보내기] 버튼 표시)
+      // 1. 주 의뢰 (스토리 의뢰 — 깔끔한 말풍선 스타일 + 하단 보내기 버튼)
       if (hState.clearedStage < 4) {
         const stg = hData.stages[hState.clearedStage];
         const reqStatuses = this.getRequirementStatuses(stg.requires);
@@ -1346,7 +1366,7 @@
         cards.push(`
           <div class="order-card story-order ${ready ? 'ready' : ''}" title="${hData.name} Stage ${stg.stage}">
             <div class="order-card-top">
-              <span class="order-type-dot story" aria-label="${hData.name} Stage ${stg.stage}">♥${stg.stage}</span>
+              <span class="order-kind-dot story" aria-hidden="true"></span>
               <div class="order-icon-row">
                 ${reqStatuses.map(buildItemSlotHtml).join('')}
               </div>
@@ -1360,7 +1380,7 @@
         cards.push(`
           <div class="order-card story-order hidden-order ${ready ? 'ready' : ''}" title="히든 챕터">
             <div class="order-card-top">
-              <span class="order-type-dot hidden" aria-label="히든 챕터">💎</span>
+              <span class="order-kind-dot hidden" aria-hidden="true"></span>
               <div class="order-icon-row">
                 ${reqStatuses.map(buildItemSlotHtml).join('')}
               </div>
@@ -1372,21 +1392,19 @@
         cards.push(`
           <div class="order-card story-order completed-card" title="${hData.name} ALL CLEAR">
             <div class="order-card-top">
-              <span class="order-type-dot story">♥</span>
               <span class="order-clear-crown">👑</span>
             </div>
           </div>
         `);
       }
 
-      // 2. 보조 의뢰: VIP 라운지 동적 의뢰 (글씨 제거, 완성 시 하단에 [보내기] 버튼 표시)
+      // 2. 보조 의뢰 (VIP 라운지 의뢰 — 순수 아이템 그림 + 완성 시 하단 보내기 버튼)
       this.state.loungeOrders.forEach((order) => {
         const reqStatuses = this.getRequirementStatuses(order.requires);
         const ready = !!this.findMatchingBoardCells(order.requires);
         cards.push(`
           <div class="order-card lounge-order ${ready ? 'ready' : ''}" title="${order.title}">
             <div class="order-card-top">
-              <span class="order-type-dot lounge" aria-label="VIP 의뢰">🥂</span>
               <div class="order-icon-row">
                 ${reqStatuses.map(buildItemSlotHtml).join('')}
               </div>
@@ -1406,7 +1424,7 @@
           if (!res || !res.url || !slot.isConnected) return;
           const glyph = slot.querySelector('.order-icon-glyph');
           if (glyph) {
-            glyph.innerHTML = `<img src="${res.url}" alt="" class="order-real-icon" />`;
+            glyph.innerHTML = `<img src="${res.url}" alt="" class="order-3d-icon" />`;
           }
         });
       });
@@ -1681,10 +1699,11 @@
                   .map((it) => {
                     const id = `${tree.id}_${it.lv}`;
                     const seen = this.state.discovered.includes(id);
+                    const svgUrl = VIP.ICONS3D ? VIP.ICONS3D.getSvgDataUrl(id) : null;
                     return `
                       <div class="chain-node ${seen ? 'seen' : ''}">
                         <span class="chain-lv">Lv.${it.lv}</span>
-                        <span class="chain-icon">${it.icon}</span>
+                        <span class="chain-icon">${svgUrl ? `<img src="${svgUrl}" alt="" class="codex-3d-icon" />` : it.icon}</span>
                         <span class="chain-name">${it.name}</span>
                       </div>
                     `;
@@ -1752,6 +1771,10 @@
 
     renderSettingsModal() {
       const s = this.state.settings;
+      const curTheme = s.theme || 'white';
+      document.querySelectorAll('.theme-toggle-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.themeChoice === curTheme);
+      });
       const sfxChk = document.getElementById('opt-sfx');
       const bgmChk = document.getElementById('opt-bgm');
       const sfxVol = document.getElementById('opt-sfx-vol');
@@ -1929,6 +1952,14 @@
           return;
         }
 
+        // 테마 전환 버튼 (화이트 / 다크)
+        const themeBtn = e.target.closest('.theme-toggle-btn');
+        if (themeBtn && themeBtn.dataset.themeChoice) {
+          VIP.AUDIO.playClick();
+          this.applyTheme(themeBtn.dataset.themeChoice, true);
+          return;
+        }
+
         // 모바일 5탭
         const mobTab = e.target.closest('.mobile-nav-btn');
         if (mobTab) {
@@ -2030,6 +2061,7 @@
           const restored = VIP.STORAGE.importSaveCode(ta.value);
           this.state = restored;
           this.ensureLoungeOrders();
+          this.applyTheme(this.state.settings.theme || 'white', false);
           VIP.AUDIO.applySettings(this.state.settings);
           this.saveAndRefreshBoard(false);
           this.renderAll();
@@ -2048,6 +2080,7 @@
         this.state = VIP.STORAGE.resetState();
         this.ensureLoungeOrders();
         this.selectedKey = null;
+        this.applyTheme(this.state.settings.theme || 'white', false);
         this.saveAndRefreshBoard(false);
         this.renderAll();
         this.showToast('저장 데이터가 초기화되었습니다.', 'info');
