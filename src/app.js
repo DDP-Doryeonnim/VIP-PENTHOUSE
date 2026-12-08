@@ -271,16 +271,40 @@
 
       if (merge && merge.resultId) {
         const resMeta = VIP.DATA.getItemMeta(merge.resultId);
-        this.state.board.cells[toKey] = { id: merge.resultId };
+        const isCross = merge.type === 'cross';
+        const isFuse = merge.type === 'fuse' || merge.type === 'gen_fuse';
+
+        if (merge.type === 'gen_fuse') {
+          const nextLv = Math.min(3, Math.max(src.genLevel || 1, dst.genLevel || 1) + 1);
+          const cfg = VIP.DATA.GENERATOR_UPGRADES[nextLv] || VIP.DATA.GENERATOR_UPGRADES[1];
+          this.state.board.cells[toKey] = {
+            id: merge.resultId,
+            genLevel: nextLv,
+            charges: cfg.maxCharges,
+            cooldownEnd: 0
+          };
+        } else {
+          this.state.board.cells[toKey] = { id: merge.resultId };
+        }
         delete this.state.board.cells[fromKey];
         this.selectedKey = toKey;
 
         this.state.stats.totalMerges += 1;
-        const isCross = merge.type === 'cross';
         if (isCross) {
           this.state.stats.totalCrossMerges += 1;
           VIP.AUDIO.playCrossMerge();
-          this.showToast(`✨ 크로스 머지 성공! [${resMeta.name}] 완성!`, 'gold');
+          this.showToast(`✨ 크로스 머지! [${resMeta.name}] 완성`, 'gold');
+        } else if (isFuse) {
+          const bCoins = merge.bonusCoins || 0;
+          const bEn = merge.bonusEnergy || 0;
+          const bXp = merge.bonusXp || 0;
+          this.state.coins += bCoins;
+          if (bEn > 0) {
+            this.state.energy = Math.min(VIP.DATA.ENERGY_CONFIG.max + 200, this.state.energy + bEn);
+          }
+          if (bXp > 0) this.grantXp(bXp);
+          VIP.AUDIO.playCrossMerge();
+          this.showToast(`✨ ${merge.fuseLabel || '정제 완료'}! +${bCoins}🪙 ⚡+${bEn}`, 'gold');
         } else {
           VIP.AUDIO.playMerge(resMeta ? resMeta.lv : 2);
         }
@@ -293,7 +317,7 @@
 
         this.saveAndRefreshBoard();
         this.boardEngine.setSelectedKey(toKey);
-        this.boardEngine.playMergeEffect(toKey, isCross, resMeta ? resMeta.color : 0xffd76a);
+        this.boardEngine.playMergeEffect(toKey, isCross || isFuse, resMeta ? resMeta.color : 0xffd76a);
         this.renderTopResources();
         this.renderOrders();
         this.renderSelectionBar();
@@ -311,26 +335,29 @@
     },
 
     /**
-     * 보드 위 합칠 수 있는 모든 아이템을 연쇄적으로 자동 머지 (일반 + 에너지 + 크로스머지/기억의 조각)
+     * 보드 위 합칠 수 있는 모든 아이템을 우선순위에 따라 연쇄 자동 머지
+     * 1순위: 일반 아이템/에너지 승급 -> 2순위: 크로스 머지/기억의 조각 -> 3순위: 중복 키·크리스탈·최고단계 정제
      */
     autoMergeAll() {
       VIP.AUDIO.unlockOnGesture();
       let mergeCount = 0;
       let crossCount = 0;
+      let fuseCount = 0;
+      let bonusCoinsTotal = 0;
+      let bonusEnergyTotal = 0;
       let highestLv = 2;
       const fxTargets = [];
 
-      // 더 이상 합칠 쌍이 없을 때까지 연쇄 반복 (안전 상한 200회)
-      for (let guard = 0; guard < 200; guard++) {
+      // 우선순위 패스: 승급(normal/energy) -> 크로스(cross) -> 중복 정제(fuse)
+      const findBestPair = () => {
         const keys = Object.keys(this.state.board.cells).filter((k) => {
           const c = this.state.board.cells[k];
           return c && !c.id.startsWith('gen_');
         });
+        let crossCandidate = null;
+        let fuseCandidate = null;
 
-        let foundPair = null;
-
-        // 1순위: 일반 동일 아이템 및 에너지 앰플 합성 / 2순위: 크로스 머지 & 기억의 조각
-        outer: for (let i = 0; i < keys.length; i++) {
+        for (let i = 0; i < keys.length; i++) {
           const kA = keys[i];
           const cA = this.state.board.cells[kA];
           if (!cA) continue;
@@ -339,13 +366,25 @@
             const cB = this.state.board.cells[kB];
             if (!cB) continue;
             const res = VIP.DATA.getMergeResult(cA.id, cB.id, this.state.level);
-            if (res && !res.locked && res.resultId) {
-              foundPair = { fromKey: kB, toKey: kA, res };
-              break outer;
+            if (!res || res.locked || !res.resultId) continue;
+
+            if (res.type === 'normal' || res.type === 'energy') {
+              return { fromKey: kB, toKey: kA, res };
+            }
+            if (res.type === 'cross' && !crossCandidate) {
+              crossCandidate = { fromKey: kB, toKey: kA, res };
+            }
+            if (res.type === 'fuse' && !fuseCandidate) {
+              fuseCandidate = { fromKey: kB, toKey: kA, res };
             }
           }
         }
+        return crossCandidate || fuseCandidate;
+      };
 
+      // 더 이상 합칠 쌍이 없을 때까지 연쇄 반복 (안전 상한 200회)
+      for (let guard = 0; guard < 200; guard++) {
+        const foundPair = findBestPair();
         if (!foundPair) break;
 
         const { fromKey, toKey, res } = foundPair;
@@ -357,10 +396,22 @@
         mergeCount += 1;
         this.state.stats.totalMerges += 1;
         const isCross = res.type === 'cross';
+        const isFuse = res.type === 'fuse';
+
         if (isCross) {
           crossCount += 1;
           this.state.stats.totalCrossMerges += 1;
+        } else if (isFuse) {
+          fuseCount += 1;
+          bonusCoinsTotal += res.bonusCoins || 0;
+          bonusEnergyTotal += res.bonusEnergy || 0;
+          this.state.coins += res.bonusCoins || 0;
+          if (res.bonusEnergy) {
+            this.state.energy = Math.min(VIP.DATA.ENERGY_CONFIG.max + 200, this.state.energy + res.bonusEnergy);
+          }
+          if (res.bonusXp) this.grantXp(res.bonusXp);
         }
+
         if (resMeta && resMeta.lv && resMeta.lv < 50) {
           highestLv = Math.max(highestLv, resMeta.lv);
         }
@@ -370,16 +421,16 @@
           this.grantXp(isCross ? 45 : 8);
         }
 
-        fxTargets.push({ key: toKey, isCross, color: resMeta ? resMeta.color : 0xffd76a });
+        fxTargets.push({ key: toKey, isCross: isCross || isFuse, color: resMeta ? resMeta.color : 0xffd76a });
       }
 
       if (mergeCount === 0) {
         VIP.AUDIO.playClick();
-        this.showToast('합칠 수 있는 아이템이 없습니다.', 'info', 1800);
+        this.showToast('합칠 수 있는 아이템이 없습니다.', 'info', 1500);
         return;
       }
 
-      if (crossCount > 0) {
+      if (crossCount > 0 || fuseCount > 0) {
         VIP.AUDIO.playCrossMerge();
       } else {
         VIP.AUDIO.playMerge(highestLv);
@@ -388,7 +439,6 @@
       this.saveAndRefreshBoard();
       this.boardEngine.setSelectedKey(this.selectedKey);
 
-      // 최근 이펙트 위치들 중 최대 12개에 광원/파티클 연출
       const uniqueFx = new Map();
       fxTargets.forEach((f) => uniqueFx.set(f.key, f));
       Array.from(uniqueFx.values())
@@ -399,11 +449,13 @@
       this.renderOrders();
       this.renderSelectionBar();
 
-      const msg =
-        crossCount > 0
-          ? `✨ 자동 머지 ${mergeCount}회 완료! (크로스 머지 ${crossCount}회 포함)`
-          : `✨ 자동 머지 ${mergeCount}회 완료!`;
-      this.showToast(msg, 'gold', 2200);
+      let msg = `✨ 자동 머지 ${mergeCount}회 완료!`;
+      if (bonusCoinsTotal > 0 || bonusEnergyTotal > 0) {
+        msg = `✨ 자동 머지 ${mergeCount}회 (+${bonusCoinsTotal}🪙 ⚡+${bonusEnergyTotal})`;
+      } else if (crossCount > 0) {
+        msg = `✨ 자동 머지 ${mergeCount}회 (크로스 ${crossCount}회)`;
+      }
+      this.showToast(msg, 'gold', 1800);
     },
 
     registerDiscovery(itemId) {

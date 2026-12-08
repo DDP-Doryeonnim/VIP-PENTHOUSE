@@ -594,24 +594,78 @@
 
   /**
    * 두 아이템의 합성 가능 여부 및 결과 반환
+   * - 일반 1~(max-1)단계 동일 아이템 -> 다음 단계 승급 (type: 'normal')
+   * - 에너지 1~2단계 동일 아이템 -> 다음 단계 승급 (type: 'energy')
+   * - 크로스 머지 & 기억의 조각 조합식 -> 특수 완성품 (type: 'cross')
+   * - 동일 시크릿 키 / 크리스탈 / 조각 / 최고 단계 아이템 / 최고 에너지 / 중복 생성기
+   *   -> 1개로 정제 응축하며 보너스 보상 지급 (type: 'fuse', 동일 그림 미합성 문제 원천 해결)
    */
   function getMergeResult(idA, idB, playerLevel) {
     if (!idA || !idB) return null;
 
-    // 1. 일반 트리 동일 아이템 합성
+    // 1. 동일 아이템 합성 및 중복 최고단계/특수 아이템 정제
     if (idA === idB) {
       const meta = getItemMeta(idA);
       if (!meta) return null;
-      if (meta.kind === 'item' && meta.lv < meta.maxLevel) {
-        return { resultId: `${meta.tree}_${meta.lv + 1}`, type: 'normal' };
+
+      if (meta.kind === 'item') {
+        if (meta.lv < meta.maxLevel) {
+          return { resultId: `${meta.tree}_${meta.lv + 1}`, type: 'normal' };
+        }
+        // 최고 단계 동일 아이템 2개 정제 (1개 유지 + 보너스 코인/에너지/XP)
+        return {
+          resultId: idA,
+          type: 'fuse',
+          bonusCoins: Math.max(60, Math.round((meta.price || 150) * 0.6)),
+          bonusEnergy: 35,
+          bonusXp: 25,
+          fuseLabel: `${meta.name} 정제`
+        };
       }
-      if (meta.kind === 'energy' && meta.lv < meta.maxLevel) {
-        return { resultId: `energy_${meta.lv + 1}`, type: 'energy' };
+
+      if (meta.kind === 'energy') {
+        if (meta.lv < meta.maxLevel) {
+          return { resultId: `energy_${meta.lv + 1}`, type: 'energy' };
+        }
+        // 최고 단계 에너지 앰플 2개 응축 -> 1개 유지 + 즉시 에너지 +100 충전
+        return {
+          resultId: idA,
+          type: 'fuse',
+          bonusCoins: 40,
+          bonusEnergy: 100,
+          bonusXp: 15,
+          fuseLabel: 'VIP 에너지 응축'
+        };
       }
+
+      if (meta.kind === 'special') {
+        // 동일 시크릿 키 / 크리스탈 / 기억의 조각 2개 정제 -> 퀘스트용 1개 유지 + 대량 보너스
+        const isCrystal = idA === 'cross_crystal';
+        return {
+          resultId: idA,
+          type: 'fuse',
+          bonusCoins: isCrystal ? 500 : meta.isCross ? 250 : 180,
+          bonusEnergy: isCrystal ? 150 : meta.isCross ? 80 : 60,
+          bonusXp: isCrystal ? 100 : meta.isCross ? 55 : 35,
+          fuseLabel: `${meta.name} 정제`
+        };
+      }
+
+      if (meta.kind === 'generator') {
+        return {
+          resultId: idA,
+          type: 'gen_fuse',
+          bonusCoins: 100,
+          bonusEnergy: 30,
+          bonusXp: 20,
+          fuseLabel: `${meta.name} 강화 합체`
+        };
+      }
+
       return null;
     }
 
-    // 2. 크로스 머지 & 기억의 조각 합성
+    // 2. 크로스 머지 & 기억의 조각 조합식 (서로 다른 아이템 조합)
     for (let i = 0; i < CROSS_RECIPES.length; i++) {
       const r = CROSS_RECIPES[i];
       if ((r.a === idA && r.b === idB) || (r.a === idB && r.b === idA)) {

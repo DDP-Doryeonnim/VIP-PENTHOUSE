@@ -482,14 +482,33 @@
       </g>`;
   }
 
-  // ==================== 크로스 머지 (시크릿 키 / 기억의 조각 / 크리스탈) ====================
+  // ==================== 크로스 머지 (시크릿 키 3종 고유 형태 / 기억의 조각 / 크리스탈) ====================
   function drawSpecial(id, p) {
-    if (id.startsWith('cross_') && id !== 'cross_crystal') {
-      const gemColor = id === 'cross_sienna' ? '#e01e37' : id === 'cross_aria' ? '#ff9900' : '#00b4ff';
+    if (id === 'cross_sienna') {
+      // 시에나의 시크릿 키: 하트 보석 헤드 크림슨-골드 키
+      return `
+        <path d="M64 62C42 48 36 28 50 20c8-4 14 2 14 8 0-6 6-12 14-8 14 8 8 28-14 42z" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M64 52c-12-8-15-18-8-23 4-2 8 1 8 5 0-4 4-7 8-5 7 5 4 15-8 23z" fill="#e01e37" stroke="#fff" stroke-width="1.8"/>
+        <rect x="57" y="58" width="14" height="46" rx="5" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2.5"/>
+        <rect x="70" y="74" width="16" height="9" rx="3" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2"/>
+        <rect x="70" y="88" width="12" height="9" rx="3" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2"/>`;
+    }
+    if (id === 'cross_aria') {
+      // 아리아의 시크릿 키: 태양 왕관 헤드 앰버-골드 키
       return `
         <circle cx="64" cy="40" r="24" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="3"/>
-        <circle cx="64" cy="40" r="12" fill="${gemColor}" stroke="#fff" stroke-width="2"/>
+        <circle cx="64" cy="40" r="13" fill="#ff922b" stroke="#fff8cc" stroke-width="2.2"/>
+        <circle cx="64" cy="40" r="5" fill="#fff"/>
         <rect x="57" y="60" width="14" height="44" rx="5" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2.5"/>
+        <rect x="70" y="76" width="16" height="9" rx="3" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2"/>
+        <rect x="70" y="90" width="12" height="9" rx="3" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2"/>`;
+    }
+    if (id === 'cross_celine') {
+      // 셀린의 시크릿 키: 다이아몬드 스타 헤드 사파이어-골드 키
+      return `
+        <polygon points="64,12 90,40 64,66 38,40" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="64,23 78,40 64,55 50,40" fill="#00b4ff" stroke="#ffffff" stroke-width="2"/>
+        <rect x="57" y="62" width="14" height="42" rx="5" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2.5"/>
         <rect x="70" y="76" width="16" height="9" rx="3" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2"/>
         <rect x="70" y="90" width="12" height="9" rx="3" fill="url(#${p}_gold)" stroke="#8a4b00" stroke-width="2"/>`;
     }
@@ -500,7 +519,20 @@
         <polygon points="64,12 80,46 64,102 48,46" fill="#fff" opacity="0.34"/>
         <polygon points="64,34 74,56 64,78 54,56" fill="#fff" opacity="0.68"/>`;
     }
-    const fc = id.includes('sienna') ? '#e01e37' : id.includes('aria') ? '#ff9900' : id.includes('celine') ? '#00b4ff' : '#9775fa';
+    // 기억의 조각 (단일 3종 + 2/3 공명 쌍 3종 모두 고유 색상 분리)
+    const pairColors = {
+      frag_pair_sa: ['#e01e37', '#ff9900'],
+      frag_pair_sc: ['#e01e37', '#00b4ff'],
+      frag_pair_ac: ['#ff9900', '#00b4ff']
+    };
+    if (pairColors[id]) {
+      const [c1, c2] = pairColors[id];
+      return `
+        <defs><linearGradient id="${p}fp" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
+        <polygon points="64,14 96,50 80,102 48,102 32,50" fill="url(#${p}fp)" stroke="#fff3c4" stroke-width="3.2" stroke-linejoin="round"/>
+        <polygon points="64,24 78,52 64,92 50,52" fill="#fff" opacity="0.45"/>`;
+    }
+    const fc = id.includes('sienna') ? '#e01e37' : id.includes('aria') ? '#ff9900' : '#00b4ff';
     return `
       <polygon points="64,18 92,52 78,100 50,100 36,52" fill="${fc}" stroke="#fff3c4" stroke-width="3" stroke-linejoin="round"/>
       <polygon points="64,26 76,54 64,90 52,54" fill="#fff" opacity="0.45"/>`;
