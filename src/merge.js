@@ -25,11 +25,15 @@
       this.selectedKey = null;
       this.theme = 'white'; // 'white' | 'dark'
 
-      // 레이아웃 지표
+      // 레이아웃 지표 (불필요한 리사이즈/미세 흔들림 방지용 캐시 포함)
       this.tileSize = 64;
       this.gap = 5;
       this.offsetX = 0;
       this.offsetY = 0;
+      this._lastW = 0;
+      this._lastH = 0;
+      this._lastCols = 0;
+      this._lastRows = 0;
 
       // Pixi 레이어
       this.root = null;
@@ -151,13 +155,28 @@
 
     /**
      * 컨테이너 크기 변화에 따른 보드 타일 자동 계산 및 리렌더
+     * (동일 크기·그리드일 때는 재계산 생략하여 미세 흔들림 방지)
      */
-    resize() {
+    resize(force) {
       if (!this.ready || !this.app) return;
       const rect = this.container.getBoundingClientRect();
       const w = Math.max(260, Math.floor(rect.width));
       const h = Math.max(300, Math.floor(rect.height));
       if (w <= 0 || h <= 0) return;
+
+      if (
+        !force &&
+        Math.abs(w - this._lastW) <= 1 &&
+        Math.abs(h - this._lastH) <= 1 &&
+        this.cols === this._lastCols &&
+        this.rows === this._lastRows
+      ) {
+        return;
+      }
+      this._lastW = w;
+      this._lastH = h;
+      this._lastCols = this.cols;
+      this._lastRows = this.rows;
 
       this.app.renderer.resize(w, h);
 
@@ -196,7 +215,7 @@
       if (!this.ready) return;
 
       if (prevCols !== this.cols || prevRows !== this.rows) {
-        this.resize();
+        this.resize(true);
         if (triggerExpandAnim) {
           this.playBoardExpansionEffect(prevCols, prevRows, this.cols, this.rows);
         }

@@ -30,8 +30,9 @@
       log: []
     },
 
-    // 히로인 에셋 자동 탐색 결과 캐시
+    // 히로인 에셋 자동 탐색 결과 캐시 & 단일 알림 타이머
     heroineAssetCache: new Map(),
+    _toastTimerId: null,
 
     async init() {
       this.state = VIP.STORAGE.loadState();
@@ -992,7 +993,7 @@
       }[heroineId] || '';
 
       return `
-        <div class="portrait-bg-layer" style="background: radial-gradient(circle at 50% 24%, ${c2}, ${c1} 68%, #07050a 100%);"></div>
+        <div class="portrait-bg-layer heroine-bg-${heroineId}"></div>
         <div class="portrait-vignette"></div>
         <div class="portrait-bokeh"></div>
         <div class="portrait-figure-wrap">
@@ -1000,8 +1001,8 @@
             <svg viewBox="0 0 300 410" class="silhouette-svg" aria-hidden="true">
               <defs>
                 <radialGradient id="rim_${heroineId}_${stageNum}" cx="50%" cy="35%" r="54%">
-                  <stop offset="0%" stop-color="${hData.themeColor}" stop-opacity="0.4"/>
-                  <stop offset="65%" stop-color="${gold}" stop-opacity="0.09"/>
+                  <stop offset="0%" stop-color="${hData.themeColor}" stop-opacity="0.32"/>
+                  <stop offset="65%" stop-color="${gold}" stop-opacity="0.08"/>
                   <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
                 </radialGradient>
                 <linearGradient id="stroke_${heroineId}_${stageNum}" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -1028,7 +1029,7 @@
                        L139,152
                        C130,145 121,134 119,115
                        C117,91 130,74 150,74 Z"
-                    fill="rgba(12, 7, 15, 0.9)"
+                    fill="rgba(26, 16, 36, 0.88)"
                     stroke="url(#stroke_${heroineId}_${stageNum})"
                     stroke-width="1.8"/>
               <!-- 우아한 쇄골 라인 -->
@@ -2088,18 +2089,31 @@
       });
     },
 
+    /**
+     * 하단 전용 단일 미니 알림 (누적 스택 금지 — 기존 메시지 즉시 교체 후 짧게 소멸)
+     */
     showToast(msg, type, durationMs) {
       const wrap = document.getElementById('toast-container');
       if (!wrap) return;
+
+      if (this._toastTimerId) {
+        clearTimeout(this._toastTimerId);
+        this._toastTimerId = null;
+      }
+
+      wrap.innerHTML = '';
       const t = document.createElement('div');
       t.className = `vip-toast ${type || 'info'}`;
       t.textContent = msg;
       wrap.appendChild(t);
       requestAnimationFrame(() => t.classList.add('show'));
-      global.setTimeout(() => {
+
+      this._toastTimerId = global.setTimeout(() => {
         t.classList.remove('show');
-        global.setTimeout(() => t.remove(), 300);
-      }, durationMs || 2800);
+        this._toastTimerId = global.setTimeout(() => {
+          if (t.parentNode) t.remove();
+        }, 220);
+      }, durationMs || 1500);
     },
 
     escapeHtml(str) {
