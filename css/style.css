@@ -389,8 +389,8 @@ button {
 .board-panel {
   display: flex;
   flex-direction: column;
-  padding: 12px 18px 12px 14px;
-  gap: 10px;
+  padding: 10px 14px 10px 12px;
+  gap: 7px;
   min-height: 0;
   min-width: 0;
 }
@@ -400,8 +400,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 14px;
+  gap: 8px;
+  padding: 7px 12px;
   background: var(--glass-bg);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-gold);
@@ -487,137 +487,210 @@ button {
   gap: 6px;
 }
 
-/* 의뢰 슬롯 스트립 */
+/* 상단 소형 자동 머지 버튼 */
+.auto-merge-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: linear-gradient(135deg, #c72a54, #e4be67);
+  color: #160910;
+  border: 1px solid rgba(255, 229, 158, 0.75);
+  box-shadow: 0 0 12px rgba(228, 190, 103, 0.35);
+  white-space: nowrap;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.auto-merge-btn:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.auto-merge-btn:active {
+  transform: scale(0.95);
+}
+
+/* 초슬림 아이콘 전용 의뢰 슬롯 스트립 (글씨 없이 그림만 표시) */
 .orders-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 8px;
-  padding-bottom: 2px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.orders-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .order-card {
+  position: relative;
+  flex: 1 1 0;
   min-width: 0;
+  height: 54px;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 12px;
   background: var(--glass-bg);
   border: 1px solid rgba(212, 175, 55, 0.24);
-  transition: all 0.22s ease;
-}
-
-.order-card.story-order {
-  background: linear-gradient(145deg, rgba(66, 16, 36, 0.82), rgba(20, 11, 22, 0.88));
-  border-color: rgba(232, 154, 176, 0.46);
-}
-
-.order-card.ready {
-  border-color: var(--gold-bright);
-  box-shadow: 0 0 18px rgba(255, 218, 117, 0.3);
-}
-
-.order-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.order-badge {
-  font-size: 0.69rem;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 99px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 62%;
-}
-
-.order-badge.story {
-  background: rgba(199, 42, 84, 0.42);
-  color: #ffc5d5;
-  border: 1px solid rgba(255, 130, 165, 0.4);
-}
-
-.order-badge.hidden {
-  background: linear-gradient(90deg, rgba(199, 42, 84, 0.55), rgba(212, 175, 55, 0.55));
-  color: #fff3c7;
-}
-
-.order-badge.lounge {
-  background: rgba(212, 175, 55, 0.16);
-  color: var(--gold-bright);
-}
-
-.order-reward {
-  font-size: 0.69rem;
-  color: var(--gold);
-  white-space: nowrap;
-}
-
-.order-req-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.order-req-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
-  border-radius: 7px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.74rem;
-}
-
-.order-req-chip.have {
-  background: rgba(57, 229, 182, 0.14);
-  border-color: rgba(57, 229, 182, 0.6);
-  color: #a9ffe8;
-}
-
-.req-check {
-  font-weight: 800;
-  color: #6affd6;
-}
-
-.order-deliver-btn {
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: 7px;
-  font-size: 0.76rem;
-  font-weight: 700;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-muted);
   transition: all 0.2s ease;
 }
 
-.order-deliver-btn.active {
-  background: linear-gradient(90deg, #b82952, #d4af37);
-  color: #160910;
-  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.36);
+.order-card.story-order {
+  background: linear-gradient(135deg, rgba(72, 18, 40, 0.85), rgba(20, 11, 22, 0.9));
+  border-color: rgba(232, 154, 176, 0.45);
 }
 
-.order-deliver-btn.active:hover {
+.order-card.ready {
+  cursor: pointer;
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 16px rgba(255, 218, 117, 0.38);
+  background: linear-gradient(135deg, rgba(132, 32, 66, 0.72), rgba(74, 52, 18, 0.72));
+}
+
+.order-card.ready:hover {
   filter: brightness(1.1);
 }
 
-.order-cleared-msg {
-  font-size: 0.76rem;
-  color: var(--text-sub);
+.order-type-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 99px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  flex-shrink: 0;
 }
 
-/* PixiJS WebGL 캔버스 컨테이너 */
+.order-type-dot.story {
+  background: rgba(199, 42, 84, 0.55);
+  color: #ffd3e0;
+  border: 1px solid rgba(255, 132, 166, 0.55);
+}
+
+.order-type-dot.hidden {
+  background: linear-gradient(135deg, #c72a54, #d4af37);
+  color: #fff6d6;
+}
+
+.order-type-dot.lounge {
+  background: rgba(212, 175, 55, 0.18);
+  color: var(--gold-bright);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.order-icon-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.order-icon-slot {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(10, 6, 14, 0.78);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.order-icon-slot.have {
+  border-color: #5ef2c8;
+  background: rgba(26, 86, 68, 0.45);
+  box-shadow: 0 0 10px rgba(94, 242, 200, 0.35);
+}
+
+.order-icon-glyph {
+  font-size: 1.32rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.order-real-icon {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.order-icon-lv {
+  position: absolute;
+  left: -3px;
+  bottom: -3px;
+  padding: 0 4px;
+  min-width: 16px;
+  height: 14px;
+  border-radius: 5px;
+  background: rgba(12, 7, 16, 0.94);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  color: var(--gold-bright);
+  font-size: 0.6rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.order-icon-check {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2fd6a6;
+  color: #071f18;
+  font-size: 0.65rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.order-go-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffe59e, #d4af37);
+  color: #1a0910;
+  font-size: 0.88rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 0 12px rgba(255, 229, 158, 0.65);
+  animation: pulseGift 1.4s infinite;
+}
+
+.order-clear-crown {
+  font-size: 1.3rem;
+}
+
+/* PixiJS WebGL 캔버스 컨테이너 (하단 바 제거로 최대 영역 확보) */
 .board-canvas-wrapper {
   position: relative;
   flex: 1;
-  min-height: 280px;
+  min-height: 0;
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: radial-gradient(circle at center, rgba(40, 18, 36, 0.55), rgba(8, 5, 11, 0.85));
@@ -627,6 +700,47 @@ button {
 #pixi-board-host {
   width: 100%;
   height: 100%;
+}
+
+/* 선택 시에만 보드 코너에 살짝 뜨는 초소형 플로팅 액션 버튼 (보드 크기 영향 0px) */
+.board-quick-action {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 6;
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.board-quick-action.show {
+  display: flex;
+}
+
+.quick-pill {
+  padding: 5px 11px;
+  border-radius: 99px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
+.quick-pill.danger {
+  background: rgba(155, 26, 62, 0.88);
+  border: 1px solid rgba(255, 132, 166, 0.65);
+  color: #ffe2ea;
+}
+
+.quick-pill.gold {
+  background: linear-gradient(135deg, rgba(201, 157, 59, 0.94), rgba(255, 228, 156, 0.94));
+  color: #1a0d12;
+}
+
+.quick-pill.energy {
+  background: rgba(16, 98, 76, 0.92);
+  border: 1px solid #6affd6;
+  color: #b8ffea;
 }
 
 .gift-floating-btn {
@@ -1501,8 +1615,8 @@ button {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8px 12px;
+    gap: 6px;
+    padding: 6px 10px;
     background: rgba(16, 9, 21, 0.94);
     border-bottom: 1px solid var(--border-gold);
   }
@@ -1510,23 +1624,23 @@ button {
   .mob-heroine-mini {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    min-width: 120px;
+    gap: 1px;
+    min-width: 96px;
   }
 
   .mob-heroine-mini strong {
-    font-size: 0.9rem;
+    font-size: 0.84rem;
     color: var(--gold-bright);
   }
 
   .mob-heroine-mini small {
-    font-size: 0.68rem;
+    font-size: 0.64rem;
     color: var(--text-sub);
   }
 
   .mob-aff-track {
-    width: 112px;
-    height: 5px;
+    width: 88px;
+    height: 4px;
     border-radius: 99px;
     background: rgba(255, 255, 255, 0.1);
     overflow: hidden;
@@ -1535,21 +1649,26 @@ button {
   .mob-resources {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 0.76rem;
+    gap: 5px;
+    font-size: 0.72rem;
     font-weight: 700;
   }
 
   .mob-pill {
-    padding: 4px 8px;
+    padding: 4px 7px;
     border-radius: 99px;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(212, 175, 55, 0.25);
   }
 
+  .mob-resources .auto-merge-btn {
+    padding: 4px 8px;
+    font-size: 0.7rem;
+  }
+
   .board-panel {
-    padding: 8px 10px 8px;
-    gap: 7px;
+    padding: 5px 6px 5px;
+    gap: 5px;
   }
 
   .top-status-bar {
@@ -1558,15 +1677,25 @@ button {
 
   .orders-strip {
     display: flex;
+    gap: 5px;
     overflow-x: auto;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(212, 175, 55, 0.4) transparent;
   }
 
   .order-card {
-    flex: 0 0 212px;
-    min-width: 212px;
-    padding: 7px 9px;
+    flex: 1 0 auto;
+    min-width: 112px;
+    height: 48px;
+    padding: 4px 7px;
+    gap: 5px;
+  }
+
+  .order-icon-slot {
+    width: 36px;
+    height: 36px;
+  }
+
+  .order-icon-glyph {
+    font-size: 1.18rem;
   }
 
   .mobile-bottom-nav {
@@ -1574,7 +1703,7 @@ button {
     grid-template-columns: repeat(5, 1fr);
     background: rgba(12, 7, 16, 0.98);
     border-top: 1px solid var(--border-gold);
-    padding: 6px 4px env(safe-area-inset-bottom, 6px);
+    padding: 4px 4px env(safe-area-inset-bottom, 4px);
   }
 
   .mobile-nav-btn {

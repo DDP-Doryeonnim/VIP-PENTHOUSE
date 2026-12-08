@@ -35,11 +35,17 @@
     costPerTap: 1
   };
 
-  // 생성기 기본 스펙 (레벨 1~3 업그레이드 지원)
+  // 생성기 기본 스펙 (아이템 드롭 확률: 1단계 50% / 2단계 30% / 3단계 20%)
+  const GENERATOR_DROP_RATES = {
+    lv1: 0.50,
+    lv2: 0.30,
+    lv3: 0.20
+  };
+
   const GENERATOR_UPGRADES = {
-    1: { maxCharges: 14, cooldownMs: 12000, lv2Chance: 0.08, upgradeCost: 80 },
-    2: { maxCharges: 20, cooldownMs: 8000, lv2Chance: 0.22, upgradeCost: 180 },
-    3: { maxCharges: 30, cooldownMs: 5000, lv2Chance: 0.38, upgradeCost: null }
+    1: { maxCharges: 14, cooldownMs: 12000, upgradeCost: 80 },
+    2: { maxCharges: 20, cooldownMs: 8000, upgradeCost: 180 },
+    3: { maxCharges: 30, cooldownMs: 5000, upgradeCost: null }
   };
 
   // 아이템 트리 6종 (A~F)
@@ -701,6 +707,7 @@
     BOARD_TIERS,
     LEVEL_XP_TABLE,
     ENERGY_CONFIG,
+    GENERATOR_DROP_RATES,
     GENERATOR_UPGRADES,
     ITEM_TREES,
     ENERGY_ITEMS,

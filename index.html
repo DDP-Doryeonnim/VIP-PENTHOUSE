@@ -22,8 +22,8 @@
       <div class="mob-resources">
         <span class="mob-pill" id="mob-level">Lv.1</span>
         <span class="mob-pill">⚡<span id="mob-energy">100</span></span>
-        <button class="refill-chip-btn" id="mob-refill-energy" title="에너지 무료 충전">+충전</button>
-        <span class="mob-pill">🪙<span id="mob-coins">50</span></span>
+        <button class="refill-chip-btn" id="mob-refill-energy" title="에너지 무료 충전">+</button>
+        <button class="auto-merge-btn" id="mob-auto-merge" title="보드 자동 머지">✨자동</button>
         <button class="mob-pill" id="mob-open-codex" title="조합 도감">📘</button>
       </div>
     </header>
@@ -104,6 +104,7 @@
         </div>
 
         <div class="top-tools">
+          <button class="auto-merge-btn" id="btn-auto-merge" title="보드 위 아이템 자동 머지">✨ 자동머지</button>
           <button class="btn-lux" id="btn-open-codex">📘 도감</button>
           <button class="btn-lux" id="btn-open-settings">⚙️ 설정</button>
         </div>
@@ -112,14 +113,12 @@
       <!-- 상단 의뢰 슬롯 -->
       <section class="orders-strip" id="orders-strip" aria-label="진행 중인 의뢰"></section>
 
-      <!-- PixiJS WebGL 머지 보드 캔버스 -->
+      <!-- PixiJS WebGL 머지 보드 캔버스 (하단 설명 바 제거로 최대 공간 확보) -->
       <section class="board-canvas-wrapper">
         <div id="pixi-board-host" aria-label="VIP 머지 보드"></div>
+        <div class="board-quick-action" id="board-quick-action" aria-live="polite"></div>
         <button class="gift-floating-btn" id="btn-claim-gift">🎁 대기 보상 수령 (0)</button>
       </section>
-
-      <!-- 하단 선택 아이템 정보 & 액션 바 -->
-      <footer class="selection-info-bar" id="selection-info-bar"></footer>
     </main>
 
     <!-- ==================== 모바일 전용 최하단 5개 네비게이션 탭 ==================== -->

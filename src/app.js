@@ -143,13 +143,24 @@
       }
       this.state.energy = Math.max(0, this.state.energy - VIP.DATA.ENERGY_CONFIG.costPerTap);
 
-      // 아이템 결정 (8% 확률 에너지 앰플 보너스 드롭, 나머지는 해당 트리 Lv.1~2)
+      // 아이템 결정 (트리 아이템: 1단계 50% / 2단계 30% / 3단계 20%, 소량 보너스 에너지 앰플 유지)
       const treeId = cell.id.slice(4);
+      const tree = VIP.DATA.ITEM_TREES[treeId];
       let spawnedId;
-      if (Math.random() < 0.065) {
+      if (Math.random() < 0.05) {
         spawnedId = 'energy_1';
       } else {
-        const spawnLv = Math.random() < cfg.lv2Chance ? 2 : 1;
+        const rates = VIP.DATA.GENERATOR_DROP_RATES || { lv1: 0.5, lv2: 0.3, lv3: 0.2 };
+        const roll = Math.random();
+        let spawnLv = 1;
+        if (roll < rates.lv1) {
+          spawnLv = 1;
+        } else if (roll < rates.lv1 + rates.lv2) {
+          spawnLv = 2;
+        } else {
+          spawnLv = 3;
+        }
+        if (tree) spawnLv = Math.min(tree.maxLevel, spawnLv);
         spawnedId = `${treeId}_${spawnLv}`;
       }
 
@@ -293,6 +304,102 @@
       this.saveAndRefreshBoard();
       this.boardEngine.setSelectedKey(toKey);
       this.renderSelectionBar();
+    },
+
+    /**
+     * 보드 위 합칠 수 있는 모든 아이템을 연쇄적으로 자동 머지 (일반 + 에너지 + 크로스머지/기억의 조각)
+     */
+    autoMergeAll() {
+      VIP.AUDIO.unlockOnGesture();
+      let mergeCount = 0;
+      let crossCount = 0;
+      let highestLv = 2;
+      const fxTargets = [];
+
+      // 더 이상 합칠 쌍이 없을 때까지 연쇄 반복 (안전 상한 200회)
+      for (let guard = 0; guard < 200; guard++) {
+        const keys = Object.keys(this.state.board.cells).filter((k) => {
+          const c = this.state.board.cells[k];
+          return c && !c.id.startsWith('gen_');
+        });
+
+        let foundPair = null;
+
+        // 1순위: 일반 동일 아이템 및 에너지 앰플 합성 / 2순위: 크로스 머지 & 기억의 조각
+        outer: for (let i = 0; i < keys.length; i++) {
+          const kA = keys[i];
+          const cA = this.state.board.cells[kA];
+          if (!cA) continue;
+          for (let j = i + 1; j < keys.length; j++) {
+            const kB = keys[j];
+            const cB = this.state.board.cells[kB];
+            if (!cB) continue;
+            const res = VIP.DATA.getMergeResult(cA.id, cB.id, this.state.level);
+            if (res && !res.locked && res.resultId) {
+              foundPair = { fromKey: kB, toKey: kA, res };
+              break outer;
+            }
+          }
+        }
+
+        if (!foundPair) break;
+
+        const { fromKey, toKey, res } = foundPair;
+        const resMeta = VIP.DATA.getItemMeta(res.resultId);
+        this.state.board.cells[toKey] = { id: res.resultId };
+        delete this.state.board.cells[fromKey];
+        if (this.selectedKey === fromKey) this.selectedKey = toKey;
+
+        mergeCount += 1;
+        this.state.stats.totalMerges += 1;
+        const isCross = res.type === 'cross';
+        if (isCross) {
+          crossCount += 1;
+          this.state.stats.totalCrossMerges += 1;
+        }
+        if (resMeta && resMeta.lv && resMeta.lv < 50) {
+          highestLv = Math.max(highestLv, resMeta.lv);
+        }
+
+        const isNew = this.registerDiscovery(res.resultId);
+        if (isNew) {
+          this.grantXp(isCross ? 45 : 8);
+        }
+
+        fxTargets.push({ key: toKey, isCross, color: resMeta ? resMeta.color : 0xffd76a });
+      }
+
+      if (mergeCount === 0) {
+        VIP.AUDIO.playClick();
+        this.showToast('합칠 수 있는 아이템이 없습니다.', 'info', 1800);
+        return;
+      }
+
+      if (crossCount > 0) {
+        VIP.AUDIO.playCrossMerge();
+      } else {
+        VIP.AUDIO.playMerge(highestLv);
+      }
+
+      this.saveAndRefreshBoard();
+      this.boardEngine.setSelectedKey(this.selectedKey);
+
+      // 최근 이펙트 위치들 중 최대 12개에 광원/파티클 연출
+      const uniqueFx = new Map();
+      fxTargets.forEach((f) => uniqueFx.set(f.key, f));
+      Array.from(uniqueFx.values())
+        .slice(-12)
+        .forEach((f) => this.boardEngine.playMergeEffect(f.key, f.isCross, f.color));
+
+      this.renderTopResources();
+      this.renderOrders();
+      this.renderSelectionBar();
+
+      const msg =
+        crossCount > 0
+          ? `✨ 자동 머지 ${mergeCount}회 완료! (크로스 머지 ${crossCount}회 포함)`
+          : `✨ 자동 머지 ${mergeCount}회 완료!`;
+      this.showToast(msg, 'gold', 2200);
     },
 
     registerDiscovery(itemId) {
@@ -1207,164 +1314,136 @@
       const container = document.getElementById('orders-strip');
       if (!container) return;
 
+      const buildItemSlotHtml = (r) => {
+        const meta = r.meta;
+        const lvTag =
+          meta && meta.kind === 'item'
+            ? `${meta.treeCode}${meta.lv}`
+            : meta && meta.isCross
+            ? 'VIP'
+            : '';
+        const titleTip = meta ? `${meta.name}${lvTag ? ' (' + lvTag + ')' : ''}` : r.id;
+        return `
+          <div class="order-icon-slot ${r.have ? 'have' : ''}" title="${this.escapeHtml(titleTip)}" data-order-asset="${meta && meta.assetBase ? meta.assetBase : ''}">
+            <span class="order-icon-glyph">${meta ? meta.icon : '?'}</span>
+            ${lvTag ? `<span class="order-icon-lv">${lvTag}</span>` : ''}
+            ${r.have ? '<span class="order-icon-check">✓</span>' : ''}
+          </div>
+        `;
+      };
+
       const cards = [];
       const hId = this.state.activeHeroine || 'sienna';
       const hData = VIP.DATA.HEROINES[hId];
       const hState = this.state.heroines[hId];
 
-      // 1. 주 의뢰: 현재 히로인의 다음 Stage 의뢰 (또는 전원 Stage 4 완료 시 히든 크리스탈 의뢰)
+      // 1. 주 의뢰: 현재 히로인의 다음 Stage 의뢰 (글씨 제거, 그림/아이콘 중심 초슬림 카드)
       if (hState.clearedStage < 4) {
         const stg = hData.stages[hState.clearedStage];
         const reqStatuses = this.getRequirementStatuses(stg.requires);
         const ready = !!this.findMatchingBoardCells(stg.requires);
 
         cards.push(`
-          <div class="order-card story-order ${ready ? 'ready' : ''}">
-            <div class="order-head">
-              <span class="order-badge story">${hData.name} · Stage ${stg.stage}</span>
-              <span class="order-reward">+${stg.xpReward}XP · 의상해금</span>
+          <div class="order-card story-order ${ready ? 'ready' : ''}" ${ready ? `data-deliver-story="${hId}"` : ''} title="${hData.name} Stage ${stg.stage}">
+            <span class="order-type-dot story" aria-label="${hData.name} Stage ${stg.stage}">♥${stg.stage}</span>
+            <div class="order-icon-row">
+              ${reqStatuses.map(buildItemSlotHtml).join('')}
             </div>
-            <div class="order-req-list">
-              ${reqStatuses
-                .map(
-                  (r) => `
-                <div class="order-req-chip ${r.have ? 'have' : ''}">
-                  <span class="req-icon">${r.meta ? r.meta.icon : '?'}</span>
-                  <span class="req-name">${r.meta ? r.meta.name : r.id}</span>
-                  <span class="req-check">${r.have ? '✓' : ''}</span>
-                </div>`
-                )
-                .join('')}
-            </div>
-            <button class="order-deliver-btn ${ready ? 'active' : ''}" data-deliver-story="${hId}" ${ready ? '' : 'disabled'}>
-              ${ready ? '♥ 의뢰 납품 & 해금' : '보드에서 합성 중'}
-            </button>
+            ${ready ? `<button class="order-go-btn" data-deliver-story="${hId}" aria-label="의뢰 납품">✓</button>` : ''}
           </div>
         `);
       } else if (this.isAllHeroinesCleared() && !this.state.hiddenUnlocked) {
         const reqStatuses = this.getRequirementStatuses(VIP.DATA.HIDDEN_CHAPTER.requires);
         const ready = !!this.findMatchingBoardCells(VIP.DATA.HIDDEN_CHAPTER.requires);
         cards.push(`
-          <div class="order-card story-order hidden-order ${ready ? 'ready' : ''}">
-            <div class="order-head">
-              <span class="order-badge hidden">HIDDEN · 시크릿 룸</span>
-              <span class="order-reward">4인 엔딩 해금</span>
+          <div class="order-card story-order hidden-order ${ready ? 'ready' : ''}" ${ready ? 'data-deliver-story="hidden"' : ''} title="히든 챕터">
+            <span class="order-type-dot hidden" aria-label="히든 챕터">💎</span>
+            <div class="order-icon-row">
+              ${reqStatuses.map(buildItemSlotHtml).join('')}
             </div>
-            <div class="order-req-list">
-              ${reqStatuses
-                .map(
-                  (r) => `
-                <div class="order-req-chip ${r.have ? 'have' : ''}">
-                  <span class="req-icon">${r.meta ? r.meta.icon : '💠'}</span>
-                  <span class="req-name">${r.meta ? r.meta.name : r.id}</span>
-                  <span class="req-check">${r.have ? '✓' : ''}</span>
-                </div>`
-                )
-                .join('')}
-            </div>
-            <button class="order-deliver-btn ${ready ? 'active' : ''}" data-deliver-story="hidden" ${ready ? '' : 'disabled'}>
-              ${ready ? '💎 기억 봉인 해제' : '기억의 조각 3종 합성'}
-            </button>
+            ${ready ? '<button class="order-go-btn" data-deliver-story="hidden" aria-label="기억 봉인 해제">✓</button>' : ''}
           </div>
         `);
       } else {
         cards.push(`
-          <div class="order-card story-order completed-card">
-            <div class="order-head">
-              <span class="order-badge story">${hData.name} · ALL CLEAR</span>
-              <span class="order-reward">♥ 100%</span>
-            </div>
-            <div class="order-cleared-msg">모든 스테이지 해금 완료! 다른 히로인을 선택하거나 갤러리에서 다시 감상하세요.</div>
+          <div class="order-card story-order completed-card" title="${hData.name} ALL CLEAR">
+            <span class="order-type-dot story">♥</span>
+            <span class="order-clear-crown">👑</span>
           </div>
         `);
       }
 
-      // 2. 보조 의뢰: VIP 라운지 동적 의뢰 (Lv.1~2: 1칸, Lv.3~4: 2칸, Lv.5+: 3칸 -> 총 2/3/4 슬롯)
+      // 2. 보조 의뢰: VIP 라운지 동적 의뢰 (글씨 없이 그림/아이콘만 표시)
       this.state.loungeOrders.forEach((order) => {
         const reqStatuses = this.getRequirementStatuses(order.requires);
         const ready = !!this.findMatchingBoardCells(order.requires);
         cards.push(`
-          <div class="order-card lounge-order ${ready ? 'ready' : ''}">
-            <div class="order-head">
-              <span class="order-badge lounge">${order.title}</span>
-              <span class="order-reward">+${order.xpReward}XP · ⚡+${order.energyReward}</span>
+          <div class="order-card lounge-order ${ready ? 'ready' : ''}" ${ready ? `data-deliver-lounge="${order.uid}"` : ''} title="${order.title}">
+            <span class="order-type-dot lounge" aria-label="VIP 의뢰">🥂</span>
+            <div class="order-icon-row">
+              ${reqStatuses.map(buildItemSlotHtml).join('')}
             </div>
-            <div class="order-req-list">
-              ${reqStatuses
-                .map(
-                  (r) => `
-                <div class="order-req-chip ${r.have ? 'have' : ''}">
-                  <span class="req-icon">${r.meta ? r.meta.icon : '?'}</span>
-                  <span class="req-name">${r.meta ? r.meta.name : r.id}</span>
-                  <span class="req-check">${r.have ? '✓' : ''}</span>
-                </div>`
-                )
-                .join('')}
-            </div>
-            <button class="order-deliver-btn ${ready ? 'active' : ''}" data-deliver-lounge="${order.uid}" ${ready ? '' : 'disabled'}>
-              ${ready ? '납품하기' : '제작 필요'}
-            </button>
+            ${ready ? `<button class="order-go-btn" data-deliver-lounge="${order.uid}" aria-label="납품">✓</button>` : ''}
           </div>
         `);
       });
 
       container.innerHTML = cards.join('');
+
+      // 실사 아이템 아이콘이 assets/items/에 존재하는 경우 자동 교체
+      container.querySelectorAll('.order-icon-slot[data-order-asset]').forEach((slot) => {
+        const base = slot.dataset.orderAsset;
+        if (!base) return;
+        VIP.DATA.probeImageAsset(base).then((res) => {
+          if (!res || !res.url || !slot.isConnected) return;
+          const glyph = slot.querySelector('.order-icon-glyph');
+          if (glyph) {
+            glyph.innerHTML = `<img src="${res.url}" alt="" class="order-real-icon" />`;
+          }
+        });
+      });
     },
 
     renderSelectionBar() {
-      const bar = document.getElementById('selection-info-bar');
-      if (!bar) return;
+      // 하단 설명 바 제거 -> 선택된 아이템에 필요한 초소형 플로팅 액션 버튼만 보드 코너에 표시
+      const host = document.getElementById('board-quick-action');
+      if (!host) return;
 
       if (!this.selectedKey || !this.state.board.cells[this.selectedKey]) {
-        bar.innerHTML = `
-          <div class="sel-placeholder">
-            <span class="sel-dot">✦</span>
-            <span>생성기(⚡)를 탭해 아이템을 생성하고, 같은 아이템을 드래그해 합쳐 의뢰를 완성하세요.</span>
-          </div>
-        `;
+        host.innerHTML = '';
+        host.classList.remove('show');
         return;
       }
 
       const cell = this.state.board.cells[this.selectedKey];
       const meta = VIP.DATA.getItemMeta(cell.id);
-      if (!meta) return;
+      if (!meta) {
+        host.innerHTML = '';
+        host.classList.remove('show');
+        return;
+      }
 
-      let actionBtns = '';
+      let btnHtml = '';
       if (meta.kind === 'item') {
-        actionBtns = `<button class="btn-mini btn-danger-outline" id="btn-sell-item">판매 (+${meta.price} 코인)</button>`;
+        btnHtml = `<button class="quick-pill danger" id="btn-sell-item" title="${meta.name} 판매">🪙+${meta.price} 판매</button>`;
       } else if (meta.kind === 'energy') {
-        actionBtns = `<button class="btn-mini btn-gold" id="btn-use-energy">사용 (⚡+${meta.amount})</button>`;
+        btnHtml = `<button class="quick-pill energy" id="btn-use-energy" title="${meta.name} 사용">⚡+${meta.amount} 사용</button>`;
       } else if (meta.kind === 'generator') {
         const gLv = cell.genLevel || 1;
         const cfg = VIP.DATA.GENERATOR_UPGRADES[gLv];
         if (cfg && cfg.upgradeCost) {
-          actionBtns = `<button class="btn-mini btn-gold" id="btn-upgrade-gen">업그레이드 Lv.${gLv + 1} (${cfg.upgradeCost} 코인)</button>`;
-        } else {
-          actionBtns = `<span class="badge-max">MAX 생성기</span>`;
+          btnHtml = `<button class="quick-pill gold" id="btn-upgrade-gen" title="생성기 업그레이드">★${gLv + 1} 강화 (${cfg.upgradeCost}🪙)</button>`;
         }
       }
 
-      const subTitle =
-        meta.kind === 'item'
-          ? `트리 ${meta.treeCode} · Lv.${meta.lv}/${meta.maxLevel}`
-          : meta.kind === 'generator'
-          ? `생성기 Lv.${cell.genLevel || 1} · 잔여 ${cell.charges ?? 0}회`
-          : meta.isCross
-          ? '크로스 머지 완성품'
-          : meta.isFragment
-          ? '기억의 조각'
-          : '에너지 충전';
+      if (!btnHtml) {
+        host.innerHTML = '';
+        host.classList.remove('show');
+        return;
+      }
 
-      bar.innerHTML = `
-        <div class="sel-item-summary">
-          <div class="sel-icon-box">${meta.icon}</div>
-          <div class="sel-text">
-            <div class="sel-title"><strong>${meta.name}</strong> <span class="sel-sub">${subTitle}</span></div>
-            <div class="sel-desc">${meta.desc}</div>
-          </div>
-        </div>
-        <div class="sel-actions">${actionBtns}</div>
-      `;
+      host.innerHTML = btnHtml;
+      host.classList.add('show');
 
       const sellBtn = document.getElementById('btn-sell-item');
       if (sellBtn) sellBtn.addEventListener('click', () => this.sellSelectedItem());
@@ -1852,6 +1931,11 @@
       document.getElementById('btn-refill-energy').addEventListener('click', () => this.freeRefillEnergy());
       const mobRefill = document.getElementById('mob-refill-energy');
       if (mobRefill) mobRefill.addEventListener('click', () => this.freeRefillEnergy());
+
+      const btnAutoMerge = document.getElementById('btn-auto-merge');
+      if (btnAutoMerge) btnAutoMerge.addEventListener('click', () => this.autoMergeAll());
+      const mobAutoMerge = document.getElementById('mob-auto-merge');
+      if (mobAutoMerge) mobAutoMerge.addEventListener('click', () => this.autoMergeAll());
 
       document.getElementById('btn-claim-gift').addEventListener('click', () => this.claimGiftItem());
       document.getElementById('btn-open-codex').addEventListener('click', () => this.openModal('codex-modal'));

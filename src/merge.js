@@ -159,14 +159,14 @@
 
       this.app.renderer.resize(w, h);
 
-      const pad = 12;
+      const pad = w < 480 ? 6 : 8;
       const availW = w - pad * 2;
       const availH = h - pad * 2;
-      this.gap = this.cols >= 7 ? 4 : 5;
+      this.gap = this.cols >= 7 ? 3 : 4;
 
       const tileW = (availW - this.gap * (this.cols - 1)) / this.cols;
       const tileH = (availH - this.gap * (this.rows - 1)) / this.rows;
-      this.tileSize = Math.max(32, Math.floor(Math.min(tileW, tileH)));
+      this.tileSize = Math.max(34, Math.floor(Math.min(tileW, tileH)));
 
       const gridW = this.cols * this.tileSize + (this.cols - 1) * this.gap;
       const gridH = this.rows * this.tileSize + (this.rows - 1) * this.gap;
@@ -257,9 +257,9 @@
 
       // 외곽 럭셔리 글래스 프레임
       const frame = new PIXI.Graphics();
-      const pad = 8;
+      const pad = 5;
       frame
-        .roundRect(this.offsetX - pad, this.offsetY - pad, gridW + pad * 2, gridH + pad * 2, 16)
+        .roundRect(this.offsetX - pad, this.offsetY - pad, gridW + pad * 2, gridH + pad * 2, 14)
         .fill({ color: 0x0f0a12, alpha: 0.78 })
         .stroke({ color: 0xd4af37, width: 1.5, alpha: 0.45 });
       this.bgLayer.addChild(frame);
@@ -898,13 +898,13 @@
     }
 
     _onPointerMove(e) {
+      const pos = this._getLocalPos(e);
       if (!this.drag.active) {
         const hit = this.pointToCell(pos.x, pos.y);
         this.app.canvas.style.cursor = hit && this.cells[hit.key] ? 'grab' : 'default';
         return;
       }
       if (e.pointerId !== this.drag.pointerId) return;
-      const pos = this._getLocalPos(e);
       this.drag.curX = pos.x;
       this.drag.curY = pos.y;
 
@@ -953,12 +953,7 @@
     }
 
     _onPointerUp(e) {
-      if (!this.drag.active) {
-        const hit = this.pointToCell(pos.x, pos.y);
-        this.app.canvas.style.cursor = hit && this.cells[hit.key] ? 'grab' : 'default';
-        return;
-      }
-      if (e.pointerId !== this.drag.pointerId) return;
+      if (!this.drag.active || e.pointerId !== this.drag.pointerId) return;
       try {
         this.app.canvas.releasePointerCapture(e.pointerId);
       } catch (_) {}
