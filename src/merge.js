@@ -52,9 +52,10 @@
       this.expandFlashes = [];
       this.elapsed = 0;
 
-      // 텍스처 캐시 (itemId -> PIXI.Texture | null)
+      // 텍스처 캐시 (itemId -> { tex, isReal })
       this.textureCache = new Map();
       this.texturePending = new Set();
+      this.realAssetProbed = new Set();
 
       // 드래그 상태
       this.drag = {
@@ -144,6 +145,8 @@
 
       this.ready = true;
       this.resize();
+      // 모든 2.5D/3D 내장 텍스처를 먼저 프리워밍하여 이모지 깜빡임/색상 튐 원천 제거
+      await this._preloadCore3DTextures(initialState);
       this.syncState(initialState, false);
 
       // 메인 WebGL 애니메이션 루프
@@ -193,7 +196,8 @@
       const gridH = this.rows * this.tileSize + (this.rows - 1) * this.gap;
 
       this.offsetX = Math.floor((w - gridW) / 2);
-      this.offsetY = Math.floor((h - gridH) / 2);
+      // 세로 여백이 넉넉할 때 보드를 상단 의뢰와 가깝게 균형 배치 (하단 플로팅 버튼·알림 여유 공간 확보)
+      this.offsetY = Math.max(8, Math.floor((h - gridH) * (h - gridH > 70 ? 0.36 : 0.5)));
 
       this._drawBoardGrid();
       this._rebuildItems();
@@ -368,44 +372,110 @@
     }
 
     /**
-     * 아이템 텍스처 비동기 자동 로드
-     * 1순위: ./assets/items/ 실사/3D PNG·WebP
-     * 2순위: 내장 2.5D/3D 입체 오브젝트 SVG (VIP.ICONS3D)
+     * 시작 시 보드 위 아이템 및 핵심 3D SVG 텍스처를 즉시 프리로드
+     * (네트워크 404 대기 중 플랫 이모지가 잠깐 보였다가 색이 바뀌며 3D로 교체되는 현상 완전 제거)
+     */
+    async _preloadCore3DTextures(state) {
+      if (!VIP.ICONS3D) return;
+      const ids = new Set();
+      // 현재 보드 위 모든 아이템
+      Object.values((state && state.board && state.board.cells) || {}).forEach((c) => {
+        if (c && c.id) ids.add(c.id);
+      });
+      // 전체 트리 1~3단계 + 생성기 + 에너지 프리로드
+      Object.keys(VIP.DATA.ITEM_TREES).forEach((t) => {
+        ids.add(`gen_${t}`);
+        ids.add(`${t}_1`);
+        ids.add(`${t}_2`);
+        ids.add(`${t}_3`);
+      });
+      ids.add('energy_1');
+      ids.add('energy_2');
+      ids.add('energy_3');
+
+      await Promise.all(
+        Array.from(ids).map(async (id) => {
+          const img = await VIP.ICONS3D.load3DImage(id);
+          if (img && !this.textureCache.has(id)) {
+            try {
+              this.textureCache.set(id, { tex: PIXI.Texture.from(img), isReal: false });
+            } catch (_) {}
+          }
+        })
+      );
+    }
+
+    /**
+     * 아이템 텍스처 즉시 확보 + 백그라운드 실사 에셋 프로브
+     * - 1단계: 내장 2.5D/3D SVG를 즉시 로드 (네트워크 지연 0ms, 이모지 플래시/색상 변조 방지)
+     * - 2단계: ./assets/items/ 실사 PNG·WebP가 실제로 존재할 때만 조용히 고해상도 교체
      */
     _ensureItemTexture(meta) {
       if (!meta) return null;
       const cacheKey = meta.id;
-      if (this.textureCache.has(cacheKey)) {
-        return this.textureCache.get(cacheKey);
-      }
-      if (this.texturePending.has(cacheKey)) return null;
+      const existing = this.textureCache.get(cacheKey);
 
-      this.texturePending.add(cacheKey);
-      const probeReal = meta.assetBase
-        ? VIP.DATA.probeImageAsset(meta.assetBase)
-        : Promise.resolve(null);
-
-      probeReal
-        .then((res) => {
-          if (res && res.img) return { img: res.img, isReal: true };
-          if (VIP.ICONS3D) {
-            return VIP.ICONS3D.load3DImage(meta.id).then((img) => (img ? { img, isReal: false } : null));
-          }
-          return null;
-        })
-        .then((loaded) => {
-          this.texturePending.delete(cacheKey);
-          if (loaded && loaded.img) {
+      // 실사 PNG/WebP는 백그라운드에서 1회만 조용히 확인 (있을 때만 교체, 404 시 기존 3D 유지)
+      if (meta.assetBase && !this.realAssetProbed.has(cacheKey)) {
+        this.realAssetProbed.add(cacheKey);
+        VIP.DATA.probeImageAsset(meta.assetBase).then((res) => {
+          if (res && res.img) {
             try {
-              const tex = PIXI.Texture.from(loaded.img);
-              this.textureCache.set(cacheKey, { tex, isReal: loaded.isReal });
-              if (this.ready) this._rebuildItems();
-              return;
-            } catch (e) {}
+              const tex = PIXI.Texture.from(res.img);
+              this.textureCache.set(cacheKey, { tex, isReal: true });
+              if (this.ready) this._swapTextureInPlace(cacheKey);
+            } catch (_) {}
           }
-          this.textureCache.set(cacheKey, null);
         });
+      }
+
+      if (existing) return existing;
+
+      if (!this.texturePending.has(cacheKey) && VIP.ICONS3D) {
+        this.texturePending.add(cacheKey);
+        VIP.ICONS3D.load3DImage(cacheKey).then((img) => {
+          this.texturePending.delete(cacheKey);
+          if (img && !this.textureCache.has(cacheKey)) {
+            try {
+              this.textureCache.set(cacheKey, { tex: PIXI.Texture.from(img), isReal: false });
+              if (this.ready) this._swapTextureInPlace(cacheKey);
+            } catch (_) {}
+          }
+        });
+      }
       return null;
+    }
+
+    /**
+     * 진행 중인 비행/바운스 애니메이션을 끊지 않고 해당 아이템 노드만 조용히 텍스처 갱신
+     */
+    _swapTextureInPlace(itemId) {
+      let needRebuild = false;
+      this.itemNodes.forEach((node) => {
+        if (node.cell && node.cell.id === itemId) needRebuild = true;
+      });
+      if (!needRebuild) return;
+
+      // 현재 진행 중인 애니메이션 상태 보존 후 노드만 갱신
+      const savedAnims = new Map();
+      this.itemNodes.forEach((node, key) => {
+        if (node.bounceT > 0) {
+          savedAnims.set(key, {
+            bounceT: node.bounceT,
+            bounceDur: node.bounceDur,
+            bounceAmp: node.bounceAmp
+          });
+        }
+      });
+      this._rebuildItems();
+      savedAnims.forEach((anim, key) => {
+        const n = this.itemNodes.get(key);
+        if (n) {
+          n.bounceT = anim.bounceT;
+          n.bounceDur = anim.bounceDur;
+          n.bounceAmp = anim.bounceAmp;
+        }
+      });
     }
 
     /**
@@ -518,6 +588,7 @@
           cooldownTxt: built.cooldownTxt,
           auraG,
           bounceT: 0,
+          bounceDur: 0.38,
           bounceAmp: 0
         });
       });
@@ -542,8 +613,9 @@
       // 생성기 눌림 바운스
       const genNode = this.itemNodes.get(fromKey);
       if (genNode) {
-        genNode.bounceT = 0.25;
-        genNode.bounceAmp = 0.22;
+        genNode.bounceT = 0.24;
+        genNode.bounceDur = 0.24;
+        genNode.bounceAmp = 0.2;
       }
 
       // 도착 노드 비행 등록
@@ -575,8 +647,10 @@
       const center = this.getCellCenter(r, c);
       const node = this.itemNodes.get(targetKey);
       if (node) {
-        node.bounceT = isCross ? 0.55 : 0.38;
-        node.bounceAmp = isCross ? 0.42 : 0.28;
+        const bDur = isCross ? 0.52 : 0.36;
+        node.bounceT = bDur;
+        node.bounceDur = bDur;
+        node.bounceAmp = isCross ? 0.38 : 0.26;
       }
 
       const color = accentColor || (isCross ? 0xffd76a : 0xf4c47a);
@@ -661,9 +735,11 @@
       this.itemNodes.forEach((node) => {
         if (node.bounceT > 0) {
           node.bounceT = Math.max(0, node.bounceT - dt);
-          const p = 1 - node.bounceT / 0.4;
-          const sc = 1 + Math.sin(p * Math.PI * 2.2) * node.bounceAmp * (node.bounceT / 0.4);
-          node.cont.scale.set(Math.max(0.7, sc));
+          const dur = node.bounceDur || 0.38;
+          const p = Math.min(1, Math.max(0, 1 - node.bounceT / dur));
+          const decay = node.bounceT / dur;
+          const sc = 1 + Math.sin(p * Math.PI * 2) * node.bounceAmp * decay;
+          node.cont.scale.set(Math.max(0.75, sc));
         } else {
           node.cont.scale.set(1);
         }
@@ -720,8 +796,9 @@
           if (node) {
             node.cont.x = f.ex;
             node.cont.y = f.ey;
-            node.bounceT = 0.25;
-            node.bounceAmp = 0.2;
+            node.bounceT = 0.24;
+            node.bounceDur = 0.24;
+            node.bounceAmp = 0.18;
           }
           this.flightAnims.splice(i, 1);
         }
@@ -845,7 +922,8 @@
       this.drag.curY = pos.y;
 
       const dist = Math.hypot(pos.x - this.drag.startX, pos.y - this.drag.startY);
-      if (!this.drag.dragging && dist > 8) {
+      const dragThreshold = e.pointerType === 'touch' ? 12 : 8;
+      if (!this.drag.dragging && dist > dragThreshold) {
         this._startDragGhost();
       }
 

@@ -30,9 +30,23 @@
       log: []
     },
 
-    // 히로인 에셋 자동 탐색 결과 캐시 & 단일 알림 타이머
+    // 히로인 에셋 자동 탐색 결과 캐시 & 단일 알림 타이머 & SVG 고유 시퀀스
     heroineAssetCache: new Map(),
     _toastTimerId: null,
+    _svgUidCounter: 0,
+
+    /**
+     * 에너지 보너스 안전 가산 (이미 최대치 이상 보유 중일 때 에너지가 줄어드는 버그 원천 방지)
+     */
+    addEnergySafely(delta, softCapExtra) {
+      if (!delta || delta <= 0) return;
+      const cap = VIP.DATA.ENERGY_CONFIG.max + (softCapExtra || 500);
+      const target = this.state.energy + delta;
+      this.state.energy = Math.max(this.state.energy, Math.min(cap, target));
+      if (this.state.energy >= VIP.DATA.ENERGY_CONFIG.max) {
+        this.state.lastEnergyTs = Date.now();
+      }
+    },
 
     async init() {
       this.state = VIP.STORAGE.loadState();
@@ -230,12 +244,12 @@
       const meta = VIP.DATA.getItemMeta(cell.id);
       if (!meta) return;
 
-      this.state.energy = Math.min(VIP.DATA.ENERGY_CONFIG.max + 50, this.state.energy + meta.amount);
-      if (this.state.energy >= VIP.DATA.ENERGY_CONFIG.max) {
-        this.state.lastEnergyTs = Date.now();
-      }
+      this.addEnergySafely(meta.amount, 500);
       delete this.state.board.cells[key];
-      if (this.selectedKey === key) this.selectedKey = null;
+      if (this.selectedKey === key) {
+        this.selectedKey = null;
+        if (this.boardEngine) this.boardEngine.setSelectedKey(null);
+      }
 
       VIP.AUDIO.playEnergy();
       this.showToast(`⚡ 에너지 +${meta.amount} 충전되었습니다!`, 'gold');
@@ -299,9 +313,7 @@
           const bEn = merge.bonusEnergy || 0;
           const bXp = merge.bonusXp || 0;
           this.state.coins += bCoins;
-          if (bEn > 0) {
-            this.state.energy = Math.min(VIP.DATA.ENERGY_CONFIG.max + 200, this.state.energy + bEn);
-          }
+          if (bEn > 0) this.addEnergySafely(bEn, 500);
           if (bXp > 0) this.grantXp(bXp);
           VIP.AUDIO.playCrossMerge();
           this.showToast(`✨ ${merge.fuseLabel || '정제 완료'}! +${bCoins}🪙 ⚡+${bEn}`, 'gold');
@@ -309,10 +321,12 @@
           VIP.AUDIO.playMerge(resMeta ? resMeta.lv : 2);
         }
 
-        // 최초 발견 보너스 XP
+        // 모든 일반 머지에 +2 XP 기본 지급 + 최초 발견 시 +8 XP(크로스 +45 XP) 추가
         const isNew = this.registerDiscovery(merge.resultId);
-        if (isNew) {
-          this.grantXp(isCross ? 45 : 8);
+        if (!isFuse) {
+          this.grantXp(2 + (isNew ? (isCross ? 45 : 8) : 0));
+        } else if (isNew) {
+          this.grantXp(15);
         }
 
         this.saveAndRefreshBoard();
@@ -346,6 +360,7 @@
       let bonusCoinsTotal = 0;
       let bonusEnergyTotal = 0;
       let highestLv = 2;
+      let pendingXpTotal = 0;
       const fxTargets = [];
 
       // 우선순위 패스: 승급(normal/energy) -> 크로스(cross) -> 중복 정제(fuse)
@@ -406,10 +421,8 @@
           bonusCoinsTotal += res.bonusCoins || 0;
           bonusEnergyTotal += res.bonusEnergy || 0;
           this.state.coins += res.bonusCoins || 0;
-          if (res.bonusEnergy) {
-            this.state.energy = Math.min(VIP.DATA.ENERGY_CONFIG.max + 200, this.state.energy + res.bonusEnergy);
-          }
-          if (res.bonusXp) this.grantXp(res.bonusXp);
+          if (res.bonusEnergy) this.addEnergySafely(res.bonusEnergy, 500);
+          if (res.bonusXp) pendingXpTotal += res.bonusXp;
         }
 
         if (resMeta && resMeta.lv && resMeta.lv < 50) {
@@ -417,8 +430,10 @@
         }
 
         const isNew = this.registerDiscovery(res.resultId);
-        if (isNew) {
-          this.grantXp(isCross ? 45 : 8);
+        if (!isFuse) {
+          pendingXpTotal += 2 + (isNew ? (isCross ? 45 : 8) : 0);
+        } else if (isNew) {
+          pendingXpTotal += 15;
         }
 
         fxTargets.push({ key: toKey, isCross: isCross || isFuse, color: resMeta ? resMeta.color : 0xffd76a });
@@ -434,6 +449,11 @@
         VIP.AUDIO.playCrossMerge();
       } else {
         VIP.AUDIO.playMerge(highestLv);
+      }
+
+      // 루프 종료 후 XP 일괄 정산 (중간 레벨업으로 보드 확장·생성기 지급이 루프와 충돌하지 않도록 보호)
+      if (pendingXpTotal > 0) {
+        this.grantXp(pendingXpTotal);
       }
 
       this.saveAndRefreshBoard();
@@ -600,8 +620,8 @@
         }
       });
 
-      // 에너지 보너스 회복
-      this.state.energy = Math.min(VIP.DATA.ENERGY_CONFIG.max + 20, this.state.energy + 30);
+      // 에너지 보너스 회복 (기존 초과 보유분 손실 없이 안전 가산)
+      this.addEnergySafely(30, 500);
 
       // 라운지 의뢰 슬롯 확장 반영
       this.ensureLoungeOrders();
@@ -763,7 +783,10 @@
       // 2. 보드 아이템 소비
       matched.forEach((k) => {
         delete this.state.board.cells[k];
-        if (this.selectedKey === k) this.selectedKey = null;
+        if (this.selectedKey === k) {
+          this.selectedKey = null;
+          if (this.boardEngine) this.boardEngine.setSelectedKey(null);
+        }
       });
 
       // 3. 히로인 스테이지·호감도·의상 해금
@@ -811,11 +834,14 @@
       this.launchHeartParticlesFromCells(matched);
       matched.forEach((k) => {
         delete this.state.board.cells[k];
-        if (this.selectedKey === k) this.selectedKey = null;
+        if (this.selectedKey === k) {
+          this.selectedKey = null;
+          if (this.boardEngine) this.boardEngine.setSelectedKey(null);
+        }
       });
 
       this.state.coins += order.coinReward;
-      this.state.energy = Math.min(VIP.DATA.ENERGY_CONFIG.max + 50, this.state.energy + order.energyReward);
+      this.addEnergySafely(order.energyReward, 500);
       this.state.stats.ordersCompleted += 1;
 
       // 새 라운지 의뢰로 즉시 교체
@@ -978,6 +1004,8 @@
       const isHidden = heroineId === 'hidden';
       const breatheCls = opts.breathe ? 'heroine-breathe' : '';
       const compact = !!opts.compact;
+      // DOM 내 복수 SVG(메인·드레스룸·갤러리·스토리) 간 그라데이션 ID 충돌 방지용 고유 시퀀스
+      const uid = ++this._svgUidCounter;
 
       if (isHidden) {
         return `
@@ -988,23 +1016,23 @@
             <div class="luxury-silhouette-card hidden-card ${breatheCls}">
               <svg viewBox="0 0 360 440" class="silhouette-svg" aria-hidden="true">
                 <defs>
-                  <linearGradient id="goldRimHidden" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <linearGradient id="goldRimHidden_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stop-color="#ffe7a3"/>
                     <stop offset="50%" stop-color="#d93860"/>
                     <stop offset="100%" stop-color="#8fd1ff"/>
                   </linearGradient>
-                  <radialGradient id="haloHidden" cx="50%" cy="42%" r="48%">
+                  <radialGradient id="haloHidden_${uid}" cx="50%" cy="42%" r="48%">
                     <stop offset="0%" stop-color="rgba(255,215,110,0.34)"/>
                     <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
                   </radialGradient>
                 </defs>
-                <circle cx="180" cy="185" r="155" fill="url(#haloHidden)"/>
+                <circle cx="180" cy="185" r="155" fill="url(#haloHidden_${uid})"/>
                 <!-- 좌측 시에나 실루엣 -->
                 <path d="M92,132 C108,132 118,146 116,166 C114,183 102,192 92,192 C82,192 70,182 69,165 C68,146 77,132 92,132 Z M52,420 C56,340 60,295 72,265 C62,248 64,218 78,205 L108,205 C122,220 124,248 114,268 C126,300 132,345 135,420 Z" fill="rgba(24,10,20,0.88)" stroke="#ff7296" stroke-width="1.4"/>
                 <!-- 우측 셀린 실루엣 -->
                 <path d="M268,132 C284,132 294,146 292,166 C290,183 278,192 268,192 C258,192 246,182 245,165 C244,146 253,132 268,132 Z M228,420 C232,340 236,295 248,265 C238,248 240,218 254,205 L284,205 C298,220 300,248 290,268 C302,300 308,345 311,420 Z" fill="rgba(12,18,32,0.88)" stroke="#8fd1ff" stroke-width="1.4"/>
                 <!-- 중앙 아리아 실루엣 -->
-                <path d="M180,104 C200,104 214,122 211,148 C208,169 194,180 180,180 C166,180 152,168 150,147 C148,122 160,104 180,104 Z M126,435 C132,345 138,292 154,258 C142,238 144,204 162,190 L198,190 C216,204 218,238 206,258 C222,292 228,345 234,435 Z" fill="rgba(26,14,22,0.94)" stroke="url(#goldRimHidden)" stroke-width="2"/>
+                <path d="M180,104 C200,104 214,122 211,148 C208,169 194,180 180,180 C166,180 152,168 150,147 C148,122 160,104 180,104 Z M126,435 C132,345 138,292 154,258 C142,238 144,204 162,190 L198,190 C216,204 218,238 206,258 C222,292 228,345 234,435 Z" fill="rgba(26,14,22,0.94)" stroke="url(#goldRimHidden_${uid})" stroke-width="2"/>
                 <polygon points="180,44 190,64 180,84 170,64" fill="#ffe699" opacity="0.9"/>
               </svg>
               ${compact ? '' : `
@@ -1037,11 +1065,12 @@
             <path d="M120,322 Q150,342 180,322" fill="none" stroke="${gold}" stroke-width="1.8" opacity="0.95"/>`
       }[stageNum] || '';
 
-      // 히로인별 개성을 살린 하이패션 헤어 & 실루엣 윤곽
+      // 히로인별 개성을 뚜렷하게 구분하는 헤어 실루엣 (시에나: 긴 웨이브 / 아리아: 업스타일+사이드 컬 / 셀린: 시크 단발)
       const hairBack = {
-        sienna: `<path d="M150,52 C192,52 216,86 218,144 C220,196 206,252 218,308 C198,304 186,282 182,250 L118,250 C114,282 102,304 82,308 C94,252 80,196 82,144 C84,86 108,52 150,52 Z" fill="rgba(22,8,18,0.88)" stroke="${gold}" stroke-width="0.9" opacity="0.72"/>`,
-        aria: `<path d="M150,54 C194,54 222,88 220,136 C218,176 232,208 216,258 C202,276 186,268 180,248 L120,248 C114,268 98,276 84,258 C68,208 82,176 80,136 C78,88 106,54 150,54 Z" fill="rgba(28,15,12,0.88)" stroke="${gold}" stroke-width="0.9" opacity="0.72"/>`,
-        celine: `<path d="M150,56 C188,56 208,86 206,136 C204,166 196,184 186,192 L114,192 C104,184 96,166 94,136 C92,86 112,56 150,56 Z" fill="rgba(12,19,34,0.9)" stroke="${gold}" stroke-width="0.9" opacity="0.75"/>`
+        sienna: `<path d="M150,50 C194,50 218,84 220,148 C222,202 208,262 222,320 C200,316 186,290 182,254 L118,254 C114,290 100,316 78,320 C92,262 78,202 80,148 C82,84 106,50 150,50 Z" fill="rgba(26,10,22,0.9)" stroke="${gold}" stroke-width="0.9" opacity="0.78"/>`,
+        aria: `<circle cx="150" cy="48" r="24" fill="rgba(42,22,16,0.9)" stroke="${gold}" stroke-width="1" opacity="0.82"/>
+               <path d="M150,56 C188,56 212,86 208,128 C226,154 224,202 202,232 C190,244 178,236 174,218 L126,218 C122,236 108,246 96,232 C76,204 78,158 92,128 C88,86 112,56 150,56 Z" fill="rgba(42,22,16,0.9)" stroke="${gold}" stroke-width="0.95" opacity="0.8"/>`,
+        celine: `<path d="M150,56 C188,56 206,84 204,132 C202,160 194,174 184,180 L116,180 C106,174 98,160 96,132 C94,84 112,56 150,56 Z" fill="rgba(14,22,40,0.92)" stroke="${gold}" stroke-width="0.95" opacity="0.82"/>`
       }[heroineId] || '';
 
       return `
@@ -1052,18 +1081,18 @@
           <div class="luxury-silhouette-card ${breatheCls}">
             <svg viewBox="0 0 300 410" class="silhouette-svg" aria-hidden="true">
               <defs>
-                <radialGradient id="rim_${heroineId}_${stageNum}" cx="50%" cy="35%" r="54%">
+                <radialGradient id="rim_${heroineId}_${stageNum}_${uid}" cx="50%" cy="35%" r="54%">
                   <stop offset="0%" stop-color="${hData.themeColor}" stop-opacity="0.32"/>
                   <stop offset="65%" stop-color="${gold}" stop-opacity="0.08"/>
                   <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
                 </radialGradient>
-                <linearGradient id="stroke_${heroineId}_${stageNum}" x1="0%" y1="0%" x2="100%" y2="100%">
+                <linearGradient id="stroke_${heroineId}_${stageNum}_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stop-color="#fff0c2"/>
                   <stop offset="45%" stop-color="${gold}"/>
                   <stop offset="100%" stop-color="${hData.themeColor}"/>
                 </linearGradient>
               </defs>
-              <circle cx="150" cy="175" r="132" fill="url(#rim_${heroineId}_${stageNum})"/>
+              <circle cx="150" cy="175" r="132" fill="url(#rim_${heroineId}_${stageNum}_${uid})"/>
               <circle cx="150" cy="175" r="108" fill="none" stroke="${gold}" stroke-width="0.7" opacity="0.28" stroke-dasharray="3 6"/>
               ${hairBack}
               <!-- 하이패션 글래머러스 실루엣 -->
@@ -1082,7 +1111,7 @@
                        C130,145 121,134 119,115
                        C117,91 130,74 150,74 Z"
                     fill="rgba(26, 16, 36, 0.88)"
-                    stroke="url(#stroke_${heroineId}_${stageNum})"
+                    stroke="url(#stroke_${heroineId}_${stageNum}_${uid})"
                     stroke-width="1.8"/>
               <!-- 우아한 쇄골 라인 -->
               <path d="M123,189 Q136,196 147,191 M177,189 Q164,196 153,191" fill="none" stroke="${gold}" stroke-width="1" opacity="0.5"/>
@@ -1848,7 +1877,13 @@
     openModal(modalId) {
       VIP.AUDIO.playClick();
       if (modalId === 'dressroom-modal') this.renderDressroomModal();
-      if (modalId === 'gallery-modal') this.renderGalleryModal();
+      if (modalId === 'gallery-modal') {
+        this.galleryFilter = 'all';
+        document.querySelectorAll('.gallery-filter-btn').forEach((b) =>
+          b.classList.toggle('active', b.dataset.filter === 'all')
+        );
+        this.renderGalleryModal();
+      }
       if (modalId === 'codex-modal') this.renderCodexModal();
       if (modalId === 'settings-modal') this.renderSettingsModal();
 
@@ -1866,6 +1901,18 @@
       });
       const lb = document.getElementById('gallery-lightbox');
       if (lb) lb.classList.remove('open');
+
+      // 모달(드레스룸·갤러리·설정) 닫힐 때 모바일 하단 탭 활성 상태도 머지 보드로 동기화
+      if (
+        this.activeMobileTab === 'dressroom' ||
+        this.activeMobileTab === 'gallery' ||
+        this.activeMobileTab === 'settings'
+      ) {
+        this.activeMobileTab = 'board';
+        document.querySelectorAll('.mobile-nav-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.tab === 'board');
+        });
+      }
     },
 
     switchMobileTab(tab) {
@@ -1912,19 +1959,27 @@
           genChanged = true;
         }
       });
-      if (genChanged) VIP.STORAGE.saveState(this.state);
+      if (genChanged) {
+        VIP.STORAGE.saveState(this.state);
+        this.renderSelectionBar();
+      }
 
       this.renderTopResources();
     },
 
     freeRefillEnergy() {
       const maxEn = VIP.DATA.ENERGY_CONFIG.max;
+      if (this.state.energy >= maxEn) {
+        VIP.AUDIO.playClick();
+        this.showToast(`⚡ 이미 충분한 에너지(${this.state.energy}/${maxEn})를 보유 중입니다.`, 'info');
+        return;
+      }
       this.state.energy = maxEn;
       this.state.lastEnergyTs = Date.now();
       VIP.STORAGE.saveState(this.state);
       VIP.AUDIO.playEnergy();
       this.renderTopResources();
-      this.showToast(`⚡ 에너지가 ${maxEn}/${maxEn}으로 즉시 충전되었습니다!`, 'gold');
+      this.showToast(`⚡ 에너지가 ${maxEn}/${maxEn}으로 충전되었습니다!`, 'gold');
     },
 
     bindUIEvents() {
@@ -2165,7 +2220,7 @@
         this._toastTimerId = global.setTimeout(() => {
           if (t.parentNode) t.remove();
         }, 220);
-      }, durationMs || 1500);
+      }, durationMs || 2000);
     },
 
     escapeHtml(str) {

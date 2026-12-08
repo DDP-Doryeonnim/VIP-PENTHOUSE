@@ -144,10 +144,17 @@ body[data-theme="dark"] .brand-logo h1 {
   font-size: 0.68rem;
   padding: 2px 7px;
   border-radius: 99px;
-  border: 1px solid var(--border-gold);
+  border: 1px solid rgba(236, 72, 153, 0.35);
+  color: #be185d;
+  background: rgba(236, 72, 153, 0.12);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+body[data-theme="dark"] .brand-badge {
+  border-color: var(--border-gold);
   color: var(--gold-bright);
   background: rgba(199, 42, 84, 0.25);
-  letter-spacing: 0.08em;
 }
 
 .heroine-tabs {
@@ -594,9 +601,10 @@ body[data-theme="dark"] .xp-fill {
 }
 
 body[data-theme="dark"] .auto-merge-btn {
-  background: linear-gradient(135deg, #c72a54, #e4be67);
-  color: #160910;
-  border-color: rgba(255, 229, 158, 0.75);
+  background: linear-gradient(135deg, #c72a54, #d97706);
+  color: #ffffff;
+  border-color: rgba(255, 229, 158, 0.72);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
   box-shadow: 0 0 12px rgba(228, 190, 103, 0.35);
 }
 
@@ -976,8 +984,9 @@ body[data-theme="dark"] .order-send-btn {
 }
 
 body[data-theme="dark"] .btn-lux.primary {
-  background: linear-gradient(135deg, #a82048, #d4af37);
-  color: #160910;
+  background: linear-gradient(135deg, #b81d4e, #d97706);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .btn-mini {
@@ -1170,19 +1179,42 @@ body[data-theme="dark"] .outfit-card.equipped {
 }
 
 .equipped-pill {
-  color: #160910;
-  background: var(--gold-bright);
-  padding: 2px 7px;
+  color: #ffffff;
+  background: #2563eb;
+  padding: 2px 8px;
   border-radius: 99px;
   font-weight: 800;
 }
 
+body[data-theme="dark"] .equipped-pill {
+  color: #160910;
+  background: var(--gold-bright);
+}
+
 .unlocked-pill {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-weight: 800;
+}
+
+body[data-theme="dark"] .unlocked-pill {
   color: #88ffde;
+  background: rgba(57, 229, 182, 0.16);
 }
 
 .locked-pill {
+  color: #475569;
+  background: rgba(100, 116, 139, 0.12);
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-weight: 700;
+}
+
+body[data-theme="dark"] .locked-pill {
   color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .outfit-card-title {
@@ -1246,10 +1278,11 @@ body[data-theme="dark"] .outfit-card.equipped {
   justify-content: center;
   padding: 14px;
   text-align: center;
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: var(--gold-bright);
-  background: rgba(8, 4, 12, 0.55);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+  background: rgba(15, 23, 42, 0.56);
 }
 
 .gallery-card-body {
@@ -1437,8 +1470,9 @@ body[data-theme="dark"] .outfit-card.equipped {
 }
 
 body[data-theme="dark"] .theme-toggle-btn.active {
-  background: linear-gradient(135deg, #b82952, #d4af37);
-  color: #160910;
+  background: linear-gradient(135deg, #b81d4e, #d97706);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .chain-arrow {
@@ -1531,7 +1565,8 @@ body[data-theme="dark"] .vn-shell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
+  gap: 10px;
+  padding: 10px 14px;
   background: rgba(255, 255, 255, 0.88);
   border-bottom: 1px solid var(--border-gold);
 }
@@ -1544,23 +1579,32 @@ body[data-theme="dark"] .vn-top-bar {
 .vn-meta {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  flex: 1;
 }
 
 .vn-meta small {
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
   color: var(--gold);
   font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vn-meta strong {
-  font-size: 1rem;
+  font-size: 0.94rem;
   color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vn-controls {
   display: flex;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .vn-ctrl-btn {
@@ -1693,6 +1737,10 @@ body[data-theme="dark"] .vn-speaker.player {
   flex-direction: column;
   background: rgba(248, 251, 255, 0.98);
   padding: 16px;
+}
+
+.vn-log-panel.open {
+  display: flex;
 }
 
 body[data-theme="dark"] .vn-log-panel {
@@ -1858,6 +1906,7 @@ body[data-theme="dark"] .vip-toast.error {
   .mob-aff-track {
     width: 84px;
     height: 4px;
+    margin-top: 2px;
     border-radius: 99px;
     background: var(--surface-soft);
     overflow: hidden;
@@ -1943,18 +1992,34 @@ body[data-theme="dark"] .vip-toast.error {
     box-shadow: 0 -4px 16px rgba(30, 58, 138, 0.08);
   }
 
-  /* 모바일 토스트: 하단 네비게이션 바로 위 보드 하단 여백에 단일 미니 표시 */
+  /* 모바일 토스트: 하단 네비게이션 바로 위 중앙 정렬 (말줄임 잘림 방지 · 보드/상단 가림 없음) */
   #toast-container {
-    right: 12px;
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-    max-width: calc(100vw - 145px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    justify-content: center;
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 24px);
+    z-index: 86;
   }
 
-  /* 모바일 스토리 대화창도 고정 높이로 흔들림 방지 */
+  /* 모바일 스토리 대화창도 고정 높이 + 여유 글자 크기로 4줄 대사 스크롤바 제거 */
   .vn-dialogue-box {
     margin: 0 10px 10px;
     padding: 12px 14px;
-    height: 182px;
+    height: 192px;
+  }
+
+  .vn-text {
+    font-size: 0.88rem;
+    line-height: 1.54;
+  }
+
+  .modal-header h3 {
+    font-size: 0.96rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .mobile-nav-btn {
